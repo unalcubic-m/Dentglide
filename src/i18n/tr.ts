@@ -1,4 +1,10 @@
 export const turkish = {
+  'Next session': 'Sonraki seans',
+  'Session purpose': 'Seansın amacı',
+  'Duration (minutes)': 'Süre (dakika)',
+  'Enter a next session and a valid duration.': 'Sonraki seansın amacını ve geçerli bir süre girin.',
+  'Patient is linked to a next-session estimate.': 'Sonraki seans bilgisi bu hastaya bağlıdır.',
+  'Skip': 'Atla',
   'Done': 'Tamamlandı',
   'Mark done': 'Tamamla',
   "Daily Laboratory Check": "Günlük laboratuvar kontrolü",

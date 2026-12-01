@@ -24,6 +24,8 @@ export function uppercasePatientName(name: string): string {
 
 const id = z.string().min(1);
 const title = z.string().trim().min(1).max(255);
+const appointmentDuration = z.number().int().min(1).max(maxAppointmentDuration);
+export const nextSessionSchema = z.object({ purpose: title, durationMinutes: appointmentDuration });
 // Uppercasing can expand characters such as ß and ligatures. Keep expanded names readable.
 const patientName = z.string().trim().min(1).transform(uppercasePatientName).pipe(z.string().max(3 * 255));
 const shortText = z.string().trim().max(255);
@@ -50,7 +52,8 @@ const item = slotSchema.extend({
   ignoredCalendarEventIds: z.array(id).optional(), ignoredScheduleOverlapKeys: z.array(id).optional(),
 });
 const appointment = z.discriminatedUnion('kind', [
-  item.extend({ kind: z.literal('Visit'), patientId: id, status: z.enum(visitStatuses), procedure: shortText }),
+  item.extend({ kind: z.literal('Visit'), patientId: id, status: z.enum(visitStatuses), procedure: shortText,
+    nextSession: nextSessionSchema.optional() }),
   item.extend({ kind: z.literal('Block'), patientId: z.null(), status: z.enum(['Blocked time', 'Cancelled']), procedure: z.literal('') }),
 ]);
 const note = z.object({
@@ -85,7 +88,6 @@ const breakRule = z.object({
   repeat: z.object({ weekdays: z.array(weekday).min(1).max(7), end: recurrenceEnd }).nullable(),
   changes: z.array(z.object({ date, replacement: slotSchema.nullable() })),
 });
-const appointmentDuration = z.number().int().min(1).max(maxAppointmentDuration);
 const appointmentDurations = z.object({ Easy: appointmentDuration, Medium: appointmentDuration, Hard: appointmentDuration });
 const bookingDurations = z.object({ presets: z.array(appointmentDuration).min(1), defaultMinutes: appointmentDuration })
   .refine(({ presets, defaultMinutes }) => new Set(presets).size === presets.length && presets.includes(defaultMinutes),
@@ -179,6 +181,7 @@ export type Patient = z.infer<typeof patient>;
 export type Treatment = z.infer<typeof treatment>;
 export type Appointment = z.infer<typeof appointment>;
 export type Visit = Extract<Appointment, { kind: 'Visit' }>;
+export type NextSession = z.infer<typeof nextSessionSchema>;
 export type Encounter = z.infer<typeof note>;
 export type Alert = z.infer<typeof alert>;
 export type Wait = z.infer<typeof wait>;

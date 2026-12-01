@@ -3,7 +3,7 @@ import { breaksForDate, hoursForDate, slotForDuration } from './availability';
 import { getBookingDurations } from './booking-durations';
 import { addDays, daysBetween, localDate, minutes, clockTime } from './dates';
 import { calendarConflicts, calendarRange, localTimestamp, type DeviceCalendarEvent } from './device-calendar';
-import { type Alert, type Appointment, type ExceptionKind, type Patient, type Records, type Slot, type Visit, uppercasePatientName, upsert } from './model';
+import { type Alert, type Appointment, type ExceptionKind, type NextSession, type Patient, type Records, type Slot, type Visit, nextSessionSchema, uppercasePatientName, upsert } from './model';
 import { localOverlapKey, localOverlaps, occupiesSchedule, pruneScheduleOverlapIgnores } from './schedule-conflicts';
 
 const priorityBoost = { Normal: 0, Urgent: 60, 'Extra urgent': 180 };
@@ -244,8 +244,12 @@ export function saveAppointment(
   records: Records, item: Appointment, reasons: Exceptions, now = new Date(), confirmedOverlaps: readonly string[] = [],
 ): Records {
   const original = records.appointments.find(row => row.id === item.id);
-  if (original && (item.kind !== original.kind || (item.patientId !== original.patientId && records.notes.some(note => note.appointmentId === item.id)))) {
+  if (original && (item.kind !== original.kind || (item.patientId !== original.patientId
+    && ((original.kind === 'Visit' && original.nextSession) || records.notes.some(note => note.appointmentId === item.id))))) {
     throw new Error('Keep the linked patient and visit type on this appointment.');
+  }
+  if (item.kind === 'Visit' && original?.kind === 'Visit' && original.nextSession) {
+    item = { ...item, nextSession: original.nextSession };
   }
   if (!requiresSlotCheck(item, original)) {
     return pruneScheduleOverlapIgnores({ ...records, appointments: upsert(records.appointments, {
@@ -461,6 +465,33 @@ export function saveVisitOutcome(
     throw new Error('This appointment changed. Open it again and try again.');
   }
   return saveAppointment(records, { ...visit, status }, {});
+}
+
+function completedVisit(records: Records, expected: Pick<Visit, 'id' | 'patientId'>) {
+  return records.appointments.find((item): item is Visit => item.id === expected.id && item.kind === 'Visit'
+    && item.patientId === expected.patientId && item.status === 'Completed');
+}
+
+function patientNeedsNextSession(records: Records, patientId: string, today: string) {
+  return records.patients.some(patient => patient.id === patientId && patient.status === 'Active')
+    && !records.appointments.some(item => item.kind === 'Visit' && item.patientId === patientId
+      && item.status === 'Scheduled' && item.date >= today);
+}
+
+export function canRecordNextSession(records: Records, expected: Pick<Visit, 'id' | 'patientId'>, today: string) {
+  const visit = completedVisit(records, expected);
+  return !!visit && !visit.nextSession && patientNeedsNextSession(records, visit.patientId, today);
+}
+
+export function saveNextSession(records: Records, expected: Pick<Visit, 'id' | 'patientId'>, nextSession: NextSession, today: string): Records {
+  const result = nextSessionSchema.safeParse(nextSession);
+  if (!result.success) throw new Error('Enter a next session and a valid duration.');
+  const visit = completedVisit(records, expected);
+  if (visit?.nextSession?.purpose === result.data.purpose && visit.nextSession.durationMinutes === result.data.durationMinutes) return records;
+  if (!visit || visit.nextSession || !patientNeedsNextSession(records, visit.patientId, today)) {
+    throw new Error('This appointment changed. Open it again and try again.');
+  }
+  return { ...records, appointments: upsert(records.appointments, { ...visit, nextSession: result.data }) };
 }
 
 export function deleteAppointment(records: Records, id: string, kind: Appointment['kind'] = 'Visit'): Records {

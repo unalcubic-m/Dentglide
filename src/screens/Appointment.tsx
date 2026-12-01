@@ -126,7 +126,8 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
     setSkipCalendarCheck(false);
     setSearchResult(undefined);
   }
-  const hasLinkedNote = !!item && records.notes.some(note => note.appointmentId === item.id);
+  const patientLockReason = item?.kind === 'Visit' && item.nextSession ? 'Patient is linked to a next-session estimate.'
+    : item && records.notes.some(note => note.appointmentId === item.id) ? 'Patient is linked to an encounter note.' : undefined;
   const draft = {
     ...slot, id: item?.id ?? '', title: item?.title ?? '', notes: item?.notes ?? '', exceptions: item?.exceptions ?? [],
     ignoredCalendarEventIds: item?.ignoredCalendarEventIds,
@@ -431,7 +432,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
       }}>
       {!isBlock && <>
         <AppointmentPatientPicker records={records} patientId={patientId} suggested={suggestedPatient}
-          locked={hasLinkedNote} onSelect={setPatientId} />
+          lockReason={patientLockReason} onSelect={setPatientId} />
         {!records.patients.length && <p className="form-hint"><a href={path('/patients/new')}>{t('Add a patient to book their first appointment.')}</a></p>}
         {patient?.status === 'Passive' && <p className="form-hint">{t('{patient} is Passive.', { patient: patient.name })}</p>}
       </>}
@@ -584,8 +585,9 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   return <><PageHeader title={title} back={back} />{form}</>;
 }
 
-export function AppointmentDetail({ item, records, now, back, editLink, followUpLink, conflicts, save, outcomePending, fromBookingWarning, remove, onDeleted }: {
+export function AppointmentDetail({ item, records, now, back, editLink, followUpLink, conflicts, save, saveOutcome, outcomePending, fromBookingWarning, remove, onDeleted }: {
   item: Appointment; records: Records; now: Date; back: string; editLink: string; followUpLink: string; conflicts: ScheduleConflict[]; save: (change: RecordChange) => Promise<void>;
+  saveOutcome: (change: RecordChange) => Promise<void>;
   outcomePending: boolean; fromBookingWarning?: boolean; remove: () => Promise<void>; onDeleted: () => void;
 }) {
   const patient = records.patients.find(entry => entry.id === item.patientId);
@@ -612,8 +614,9 @@ export function AppointmentDetail({ item, records, now, back, editLink, followUp
       {alerts.length > 0 && <div className="appointment-detail-alerts">{alerts.map(alert => <AlertBadge alert={alert} key={alert.id} />)}</div>}
       {item.procedure && <p><strong>{t('Procedure')}</strong> {item.procedure}</p>}
       {item.notes && <p className="preserve"><strong>{t(item.kind === 'Block' ? 'Notes' : 'Preparation notes')}</strong> {item.notes}</p>}
+      {item.kind === 'Visit' && item.nextSession && <p><strong>{t('Next session')}</strong> {item.nextSession.purpose} · {formatDuration(item.nextSession.durationMinutes)}</p>}
     </div>
-    {item.kind === 'Visit' && <AppointmentOutcome visit={item} now={now} followUpLink={followUpLink} save={save} />}
+    {item.kind === 'Visit' && <AppointmentOutcome visit={item} now={now} followUpLink={followUpLink} save={saveOutcome} />}
     {replacement && <div className="lab-appointment-replacement"><ButtonLink to={replacement} icon={CalendarPlus} secondary>
       {t('Book a patient at this time')}
     </ButtonLink></div>}

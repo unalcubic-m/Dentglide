@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { Records } from '../src/domain/model';
 import { fictionalRecords } from '../src/storage/fixtures';
 import { chooseBookingPatient, chooseBookingStart, dismissBookingOffer, expectBookingTime, openTimePicker } from './booking';
 import { jumpToCalendarDate } from './calendar';
@@ -875,11 +876,20 @@ test('completing a visit offers booking for the newly eligible patient', async (
   await visit.click();
   await page.getByRole('button', { name: 'Completed', exact: true }).click();
   const offer = page.getByRole('dialog', { name: 'Ready to book' });
+  const plan = page.getByRole('dialog', { name: 'Next session' });
+  await expect(plan.getByRole('textbox', { name: 'Session purpose' })).toHaveValue('');
+  await expect(plan.getByRole('spinbutton', { name: 'Duration (minutes)' })).toHaveValue('');
+  await expect(offer).toHaveCount(0);
+  await plan.getByRole('button', { name: 'Skip' }).click();
   await expect(offer).toContainText('MİRA ARDEN');
   await offer.getByRole('button', { name: 'Book visit' }).click();
   await expect(page.getByRole('button', { name: 'Patient MİRA ARDEN' })).toBeVisible();
   await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await page.reload();
   await expect(page.locator('.row-heading .pill')).toHaveText('Completed');
+  await expect(plan).toHaveCount(0);
+  const saved: Records = await page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!));
+  expect(saved.appointments.find(item => item.id === 'demo-1')).not.toHaveProperty('nextSession');
   await page.getByRole('link', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Awaiting appointment outcomes' })).toBeVisible();
   await expect(visit).toHaveCount(0);
@@ -902,6 +912,8 @@ test('the outcome disclosure supports early completion and guards a future date'
   await expect(page.getByRole('radio', { name: 'Laboratory' })).toBeChecked();
   await page.getByRole('button', { name: 'Complete and save follow-up' }).click();
   await expect(page.locator('.row-heading .pill')).toHaveText('Completed');
+  // This patient already has another visit booked.
+  await expect(page.getByRole('dialog', { name: 'Next session' })).toHaveCount(0);
 
   await page.goto('/#/appointments/demo-4?from=today');
   await expect(outcome).toHaveJSProperty('open', false);
@@ -914,6 +926,16 @@ test('the outcome disclosure supports early completion and guards a future date'
   await outcome.getByRole('button', { name: 'Completed', exact: true }).click();
   await confirmation.getByRole('button', { name: 'Yes, it took place today' }).click();
   await expect(page.locator('.row-heading .pill')).toHaveText('Completed');
+});
+
+test('marking a missed visit does not ask for a next session', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-23T10:00:00+03:00'));
+  await page.goto('/#/appointments/demo-1?from=appointment-outcomes');
+  await page.getByRole('button', { name: 'Other outcomes' }).click();
+  await page.getByRole('dialog', { name: 'Other outcomes' }).getByRole('button', { name: 'No-show', exact: true }).click();
+  await expect(page.locator('.row-heading .pill')).toHaveText('No-show');
+  await expect(page.getByRole('dialog', { name: 'Next session' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Ready to book' })).toBeVisible();
 });
 
 test('outcome filters, appointment details and confirmed deletion preserve linked encounter notes', async ({ page }) => {
@@ -997,20 +1019,41 @@ test('outcome filters, appointment details and confirmed deletion preserve linke
   await expect(page.getByLabel('Appointment (optional)')).toHaveValue('');
 });
 
-test('completing a visit with a lab follow-up saves both records together', async ({ page }) => {
+test('completing with a lab follow-up can record the next session on the finished visit', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-23T09:15:00+03:00'));
   await page.goto('/#/appointments/demo-1');
   const completeWithFollowUp = page.getByRole('link', { name: 'Complete and add follow-up' });
   await expect(completeWithFollowUp).toBeVisible();
   await completeWithFollowUp.click();
+  const plan = page.getByRole('dialog', { name: 'Next session' });
+  await expect(plan).toHaveCount(0);
   await page.getByRole('link', { name: 'Back', exact: true }).click();
   await expect(page.getByText('Scheduled', { exact: true })).toBeVisible();
   await completeWithFollowUp.click();
   await page.getByRole('radio', { name: 'Laboratory' }).check();
   await expect(page.getByRole('switch', { name: /Block booking/ })).toBeChecked();
   await page.getByRole('button', { name: 'Complete and save follow-up' }).click();
+  await expect(plan).toBeVisible();
+  await plan.getByRole('textbox', { name: 'Session purpose' }).fill('Crown try-in');
+  await plan.getByRole('spinbutton', { name: 'Duration (minutes)' }).fill('75');
+  await plan.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(plan).toHaveCount(0);
+  await page.reload();
   await expect(page.locator('.row-heading .pill')).toHaveText('Completed');
+  await expect(page.getByText(/Crown try-in/)).toBeVisible();
+  await expect(plan).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Ready to book' })).toHaveCount(0);
+  const saved: Records = await page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!));
+  expect(saved.appointments.filter(item => item.patientId === 'demo-mira')).toMatchObject([
+    { id: 'demo-1', status: 'Completed', nextSession: { purpose: 'Crown try-in', durationMinutes: 75 } },
+  ]);
+  expect(saved.waits.filter(item => item.patientId === 'demo-mira')).toMatchObject([
+    { type: 'Laboratory return', blocks: true, status: 'Waiting' },
+  ]);
+  await page.getByRole('link', { name: 'Edit appointment' }).click();
+  await expect(page.getByRole('button', { name: 'Patient MİRA ARDEN' })).toBeDisabled();
+  await expect(page.getByText('Patient is linked to a next-session estimate.')).toBeVisible();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
   await page.getByRole('link', { name: 'MİRA ARDEN', exact: true }).click();
   await openPatientGroup(page, 'Follow-ups');
   await expect(page.getByRole('link', { name: /^Lab check/ })).toBeVisible();

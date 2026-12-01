@@ -1,0 +1,16 @@
+.preview-session-planning { position: relative; }
+.preview-session-planning .planning-header { column-gap: calc(var(--touch) + var(--space-2) + var(--space-2)); }
+.preview-session-planning .planning-lab-filter { width: var(--touch); }
+.preview-session-planning .missing-session-filter {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(var(--touch) + var(--space-2));
+  width: var(--touch);
+}
+.preview-session-planning .missing-session-filter[aria-pressed='true'] {
+  background: var(--blue-soft);
+  border-color: var(--accent);
+}
+.preview-session-planning .missing-session-row { grid-template-columns: minmax(0, 1fr); padding-inline-end: 0; }
+.preview-session-planning .missing-session-row .compact-row-link { justify-content: space-between; padding-inline-end: var(--space-3); }
+.preview-session-planning .missing-session-row svg { color: var(--muted); }

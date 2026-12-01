@@ -1,6 +1,6 @@
 import { errorMessage, t, type Message } from './i18n';
 import { CalendarBlank, CheckCircle, ClipboardText, ListChecks, Pulse, ShieldCheck, SquaresFour, UsersThree, X } from '@phosphor-icons/react';
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDeviceCalendarAccess } from './components/DeviceCalendarAccess';
 import { GoogleCalendarPublishing, useGoogleCalendarPublishing } from './components/GoogleCalendarPublishing';
 import { ButtonLink, Empty, PageHeader, path } from './components/ui';
@@ -9,15 +9,16 @@ import { updateCallbacksForBookings } from './domain/booking-callbacks';
 import { labFollowUpsRoute, labResultMessage, labRoute } from './domain/daily-lab';
 import { labReturnsRoute, labReturnsView } from './domain/lab-returns';
 import { z } from 'zod';
-import { slotSchema, type Patient, type RecordChange, type Records } from './domain/model';
+import { slotSchema, type Patient, type RecordChange, type Records, type Visit } from './domain/model';
 import { conflictAppointmentIds, pruneScheduleOverlapIgnores, scheduleConflicts } from './domain/schedule-conflicts';
-import { deleteAppointment, newlyBookablePatients, outstandingVisits, saveVisitOutcome, upcomingVisits } from './domain/workflows';
+import { canRecordNextSession, deleteAppointment, newlyBookablePatients, outstandingVisits, saveNextSession, saveVisitOutcome, upcomingVisits } from './domain/workflows';
 import { BookingOffer } from './components/BookingOffer';
 import { AppointmentDetail, AppointmentForm } from './screens/Appointment';
 import AppointmentDurations from './screens/AppointmentDurations';
 import AvailabilitySettings, { CalendarBufferSettings, NotificationSettings } from './screens/AvailabilitySettings';
 import DailyLabCheck from './screens/DailyLabCheck';
 import AppointmentOutcomes, { outcomeReturnRoutes } from './screens/AppointmentOutcomes';
+import NextSessionPrompt from './screens/NextSessionPrompt';
 import Calendar from './screens/Calendar';
 import { CalendarConflictBanner, CalendarConflicts, useUpcomingCalendarEvents } from './screens/CalendarConflicts';
 import IgnoredEvents from './screens/IgnoredCalendarEvents';
@@ -66,6 +67,12 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
   })();
   const [records, setRecords] = useState<Records>();
   const [bookingOffer, setBookingOffer] = useState<Patient[]>([]);
+  const [nextSessionVisit, setNextSessionVisit] = useState<Pick<Visit, 'id' | 'patientId'>>();
+  const dismissNextSession = useCallback(() => setNextSessionVisit(undefined), []);
+  const onCompletionScreen = section === 'appointments' && id === nextSessionVisit?.id && (!sub || sub === 'complete');
+  useEffect(() => {
+    if (nextSessionVisit && !onCompletionScreen) setNextSessionVisit(undefined);
+  }, [nextSessionVisit, onCompletionScreen]);
   const [notice, setNotice] = useState<{ message: Message }>();
   const recordsReady = !!records;
   useLayoutEffect(() => {
@@ -115,7 +122,9 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  async function save(change: RecordChange, { offerBooking = true, restoring = false } = {}) {
+  async function save(change: RecordChange, { offerBooking = true, restoring = false, completingVisit }: {
+    offerBooking?: boolean; restoring?: boolean; completingVisit?: Visit;
+  } = {}) {
     if (writing.current) throw new Error('A change is already saving. Try again in a moment.');
     writing.current = true;
     try {
@@ -126,7 +135,11 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
         return restoring ? next : updateCallbacksForBookings(current, next, localDate());
       });
       setRecords(saved);
-      const newlyReady = offerBooking && previous ? newlyBookablePatients(previous, saved, localDate()) : [];
+      const savedOn = localDate();
+      if (completingVisit?.status === 'Scheduled' && readRoute() === route && canRecordNextSession(saved, completingVisit, savedOn)) {
+        setNextSessionVisit({ id: completingVisit.id, patientId: completingVisit.patientId });
+      }
+      const newlyReady = offerBooking && previous ? newlyBookablePatients(previous, saved, savedOn) : [];
       if (newlyReady.length) setBookingOffer(newlyReady);
     }
     finally { writing.current = false; }
@@ -217,7 +230,7 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
           const visitPatient = records.patients.find(item => item.id === appointment.patientId);
           if (!visitPatient) break;
           return <WaitForm patient={visitPatient} today={today} returnTo={detail} completingVisit
-            save={change => save(current => change(saveVisitOutcome(current, appointment, 'Completed')))} />;
+            save={change => save(current => change(saveVisitOutcome(current, appointment, 'Completed')), { completingVisit: appointment })} />;
         }
         if (id === 'new' || (appointment && sub === 'edit')) {
           const block = params.get('kind') === 'block';
@@ -232,6 +245,7 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
             block={block} calendarAccess={calendarAccess} back={appointment ? detail : appointmentBack} save={save} />;
         }
         if (appointment) return <AppointmentDetail item={appointment} records={records} now={now} back={appointmentBack} save={save}
+          saveOutcome={change => save(change, { completingVisit: appointment.kind === 'Visit' ? appointment : undefined })}
           fromBookingWarning={fromBookingWarning}
           outcomePending={outstanding.some(visit => visit.id === appointment.id)}
           remove={() => save(current => deleteAppointment(current, appointment.id, appointment.kind), { offerBooking: false })}
@@ -325,7 +339,12 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
       {notice && <><CheckCircle size={18} weight="fill" aria-hidden /><span>{t(notice.message)}</span>
         <button type="button" aria-label={t('Close')} onClick={() => setNotice(undefined)}><X size={17} aria-hidden /></button></>}
     </div>
-    {bookingOffer.length > 0 && <BookingOffer patients={bookingOffer} onDismiss={() => setBookingOffer([])} onProceed={() => {
+    {nextSessionVisit && onCompletionScreen && !sub && <NextSessionPrompt onSkip={dismissNextSession}
+      onSave={async (purpose, durationMinutes) => {
+        await save(current => saveNextSession(current, nextSessionVisit, { purpose, durationMinutes }, localDate()), { offerBooking: false });
+        setNextSessionVisit(undefined);
+      }} />}
+    {bookingOffer.length > 0 && !(nextSessionVisit && onCompletionScreen) && <BookingOffer patients={bookingOffer} onDismiss={() => setBookingOffer([])} onProceed={() => {
       const [patient] = bookingOffer;
       setBookingOffer([]);
       if (bookingOffer.length === 1) {

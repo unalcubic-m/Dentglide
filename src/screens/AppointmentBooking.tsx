@@ -1,4 +1,4 @@
-import { getLocale, lastSeen, t } from '../i18n';
+import { getLocale, lastSeen, t, type Message } from '../i18n';
 import { ArrowLeft, ArrowRight, CalendarBlank, CaretDown, CaretRight, CheckCircle, UserCircle, WarningCircle, X } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Field } from '../components/ui';
@@ -10,8 +10,8 @@ import './appointment-booking.css';
 
 const patientResultPageSize = 8;
 
-export function AppointmentPatientPicker({ records, patientId, suggested, locked = false, onSelect }: {
-  records: Records; patientId: string; locked?: boolean; suggested?: ReturnType<typeof planningCandidates>[number]; onSelect: (id: string) => void;
+export function AppointmentPatientPicker({ records, patientId, suggested, lockReason, onSelect }: {
+  records: Records; patientId: string; lockReason?: Message; suggested?: ReturnType<typeof planningCandidates>[number]; onSelect: (id: string) => void;
 }) {
   const patientChoice = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -39,14 +39,14 @@ export function AppointmentPatientPicker({ records, patientId, suggested, locked
     <div className="field booking-patient">
       <span id="booking-patient-label">{t('Patient')}</span>
       <button ref={patientChoice} type="button" className="booking-patient-choice" aria-haspopup="dialog"
-        aria-labelledby="booking-patient-label booking-patient-value" disabled={locked || !records.patients.length} onClick={() => {
+        aria-labelledby="booking-patient-label booking-patient-value" disabled={!!lockReason || !records.patients.length} onClick={() => {
           dialog.current?.showModal();
           search.current?.focus();
         }}>
         <span id="booking-patient-value" className={patient ? undefined : 'muted'}>{patient?.name ?? t('Choose a patient')}</span>
-        {!locked && <CaretRight aria-hidden />}
+        {!lockReason && <CaretRight aria-hidden />}
       </button>
-      {locked && <p className="form-hint">{t('Patient is linked to an encounter note.')}</p>}
+      {lockReason && <p className="form-hint">{t(lockReason)}</p>}
       {suggested && <button className="booking-patient-suggestion" type="button" onClick={() => {
         onSelect(suggested.patient.id);
         patientChoice.current?.focus();

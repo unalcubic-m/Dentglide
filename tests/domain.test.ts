@@ -4,7 +4,7 @@ import { breakPreviewDates, breaksForDate, nextClinicDates } from '../src/domain
 import { addDays } from '../src/domain/dates';
 import { calendarConflicts, localTimestamp, normalizeCalendarEvent, type DeviceCalendarEvent } from '../src/domain/device-calendar';
 import { pruneScheduleOverlapIgnores, scheduleConflicts, setLocalOverlapIgnored } from '../src/domain/schedule-conflicts';
-import { adjacentAppointmentSlots, alternativeSlots, appointmentOpeningsOn, appointmentSlotsOnDate, assessSlot, availableDayRange, findAvailableDay, newlyBookablePatients, openTasks, planningCandidates, preferredSlotOnDate, responseReviews, saveAppointment, saveVisitOutcome, searchBookingPatients, suggestAppointmentTimes, upcomingVisits } from '../src/domain/workflows';
+import { adjacentAppointmentSlots, alternativeSlots, appointmentOpeningsOn, appointmentSlotsOnDate, assessSlot, availableDayRange, canRecordNextSession, findAvailableDay, newlyBookablePatients, openTasks, planningCandidates, preferredSlotOnDate, responseReviews, saveAppointment, saveNextSession, saveVisitOutcome, searchBookingPatients, suggestAppointmentTimes, upcomingVisits } from '../src/domain/workflows';
 
 const now = new Date(2026, 10, 23, 8);
 const slot = { date: '2026-11-23', start: '09:30', end: '10:00' };
@@ -19,6 +19,55 @@ const visit: Appointment = { ...slot, id: 'visit', patientId: 'a', title: 'Visit
 const wait: Wait = { id: 'wait', patientId: 'a', title: 'Healing', type: 'Healing', status: 'Waiting', startedOn: '2026-11-06', reviewOn: null, endedOn: null, blocks: true, notes: '' };
 const event = (id: string, begin: number, end: number, allDay = false): DeviceCalendarEvent =>
   ({ id, eventId: id, ignored: false, begin, end, allDay, title: 'Calendar event', calendar: 'Personal' });
+
+describe('next session after a completed visit', () => {
+  const today = slot.date;
+  const completed = { ...visit, status: 'Completed' as const };
+  const nextSession = { purpose: 'Try-in', durationMinutes: 45 };
+  const before = { ...records, appointments: [completed] };
+
+  it('keeps the estimate on its originating visit through reloads, retries and appointment edits', () => {
+    const legacy = decodeRecords(before);
+    expect(legacy.appointments[0]).not.toHaveProperty('nextSession');
+    const saved = saveNextSession(legacy, completed, { ...nextSession, purpose: '  Try-in  ' }, today);
+    const reloaded = decodeRecords(JSON.parse(JSON.stringify(saved)));
+    expect(reloaded.appointments).toEqual([{ ...completed, nextSession }]);
+    expect(canRecordNextSession(reloaded, completed, today)).toBe(false);
+    expect(saveNextSession(reloaded, completed, nextSession, today)).toBe(reloaded);
+    expect(() => saveNextSession(reloaded, completed, { ...nextSession, durationMinutes: 30 }, today)).toThrow();
+    const edited = saveAppointment(reloaded, { ...completed, title: 'Corrected title' }, {});
+    expect(edited.appointments[0]).toMatchObject({ title: 'Corrected title', nextSession });
+    expect(() => saveAppointment(reloaded, { ...completed, patientId: 'b' }, {})).toThrow('linked patient');
+  });
+
+  it('accepts an estimate while waiting for follow-up and rechecks who and what is eligible at save time', () => {
+    expect(canRecordNextSession({ ...before, waits: [wait] }, completed, today)).toBe(true);
+    const other = { ...visit, id: 'second' };
+    expect(canRecordNextSession({ ...before, appointments: [completed, { ...other, patientId: 'b' }] }, completed, today)).toBe(true);
+    for (const changed of [
+      { ...before, appointments: [completed, other] },
+      { ...before, appointments: [completed, { ...other, date: '2026-11-24' }] },
+      { ...before, patients: [{ ...records.patients[0], status: 'Passive' as const }] },
+      { ...before, appointments: [visit] },
+      { ...before, appointments: [{ ...completed, patientId: 'b' }] },
+      { ...before, appointments: [] },
+    ]) {
+      expect(canRecordNextSession(changed, completed, today)).toBe(false);
+      expect(() => saveNextSession(changed, completed, nextSession, today)).toThrow();
+    }
+  });
+
+  it('requires a meaningful purpose and a valid whole-minute estimate', () => {
+    for (const invalid of [
+      { ...nextSession, purpose: '  ' }, { ...nextSession, purpose: 'x'.repeat(256) },
+      { ...nextSession, durationMinutes: 0 }, { ...nextSession, durationMinutes: 1.5 },
+      { ...nextSession, durationMinutes: 1440 },
+    ]) {
+      expect(() => saveNextSession(before, completed, invalid, today)).toThrow();
+      expect(() => decodeRecords({ ...before, appointments: [{ ...completed, nextSession: invalid }] })).toThrow();
+    }
+  });
+});
 
 describe('booking patient search', () => {
   const patients: Records['patients'] = [
