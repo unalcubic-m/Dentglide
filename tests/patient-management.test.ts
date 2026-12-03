@@ -30,7 +30,7 @@ describe('patient list import', () => {
 
   it('rejects unrecognized lists, invalid states, and duplicate names', () => {
     expect(() => readPatientList('{"patients":[]}')).toThrow('valid names');
-    expect(() => readPatientList(list([{ name: 'Fictional Archive', status: 'Closed' }]))).toThrow('Active or Passive');
+    expect(() => readPatientList(list([{ name: 'Fictional Archive', status: 'Closed' }]))).toThrow('Active, Passive or Assigned');
     expect(() => readPatientList(list([
       { name: 'Fictional İrem', status: 'Active' },
       { name: 'fictional  irem', status: 'Passive' },

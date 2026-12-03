@@ -1,7 +1,7 @@
 import { getLocale, lastSeen, t, type Message } from '../i18n';
 import { ArrowLeft, ArrowRight, CalendarBlank, CaretDown, CaretRight, CheckCircle, UserCircle, WarningCircle, X } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Field } from '../components/ui';
+import { Field, PatientStatusPill } from '../components/ui';
 import { formatDuration, slotForDuration } from '../domain/availability';
 import { formatDate, minutes, parseDate } from '../domain/dates';
 import type { Records, Slot } from '../domain/model';
@@ -79,7 +79,7 @@ export function AppointmentPatientPicker({ records, patientId, suggested, lockRe
               <strong>{entry.name}</strong>
               <span className="booking-patient-result-details">
                 {phone.length === 4 && <small>•••• {phone}</small>}
-                {entry.status === 'Passive' && <small className="pill neutral">{t('Passive')}</small>}
+                {entry.status !== 'Active' && <PatientStatusPill status={entry.status} />}
               </span>
             </button>;
           })}</div>

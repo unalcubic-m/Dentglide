@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, CalendarBlank, CalendarPlusIcon, CaretRight, Clo
 import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { formatDate } from '../domain/dates';
-import type { Alert, Appointment, Records } from '../domain/model';
+import type { Alert, Appointment, Patient, Records } from '../domain/model';
 import { activeAlerts } from '../domain/workflows';
 import { finishRoute } from '../navigation';
 
@@ -44,6 +44,16 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone?: string }) {
   return <span className={'pill ' + tone}>{children}</span>;
+}
+
+export function PatientStatusPill({ status }: { status: Patient['status'] }) {
+  return <Pill tone={status === 'Active' ? 'green' : status === 'Assigned' ? 'blue' : 'neutral'}>{t(status)}</Pill>;
+}
+
+export function PatientAssignmentDate({ assignedOn }: { assignedOn?: string }) {
+  return assignedOn
+    ? <>{t('Assignment date')} · <time dateTime={assignedOn}>{formatDate(assignedOn, { day: 'numeric', month: 'short', year: 'numeric' })}</time></>
+    : <>{t('Assignment date missing')}</>;
 }
 
 export function AlertBadge({ alert }: { alert: Alert }) {

@@ -8,10 +8,11 @@ import {
   alertTypes, contactTypes, patientStatuses, priorities, severities, upsert, waitStatuses, waitTypes,
   type Alert, type Encounter, type Patient, type RecordChange, type Records, type Treatment, type Wait,
 } from '../domain/model';
+import { assignedPatientsRoute, assignedPatientsView } from '../domain/patient-management';
 import { closeTreatment } from '../domain/workflows';
 
 type Save = (change: RecordChange) => Promise<void>;
-type PatientFormProps = { patient?: Patient; today: string; save: Save };
+type PatientFormProps = { patient?: Patient; today: string; save: Save; fromAssigned?: boolean };
 type DetailFormProps = { patient: Patient; today: string; save: Save };
 
 function PatientAboutField({ summary }: { summary?: string }) {
@@ -21,8 +22,12 @@ function PatientAboutField({ summary }: { summary?: string }) {
   </Field>;
 }
 
-export function PatientForm({ patient, today, save }: PatientFormProps) {
-  const back = patient ? '/patients/' + patient.id : '/patients';
+export function PatientForm({ patient, today, save, fromAssigned }: PatientFormProps) {
+  const [status, setStatus] = useState<Patient['status']>(patient?.status ?? 'Assigned');
+  const [assignedOn, setAssignedOn] = useState(patient?.assignedOn ?? '');
+  const patientPath = patient ? '/patients/' + patient.id : undefined;
+  const back = patientPath ? patientPath + (fromAssigned ? '?from=' + assignedPatientsView : '')
+    : fromAssigned ? assignedPatientsRoute : '/patients';
   const priority = <Field label={t('Priority')}>
     <select name="priority" defaultValue={patient?.priority ?? 'Normal'}><Options values={priorities} /></select>
   </Field>;
@@ -32,7 +37,7 @@ export function PatientForm({ patient, today, save }: PatientFormProps) {
       const id = patient?.id ?? newId();
       const fields = {
         id, name: value(data, 'name'), phone: value(data, 'phone'), email: patient ? value(data, 'email') : '',
-        status: value(data, 'status') as Patient['status'], priority: value(data, 'priority') as Patient['priority'],
+        status, assignedOn: assignedOn || undefined, priority: value(data, 'priority') as Patient['priority'],
         priorityNote: value(data, 'priorityNote'),
       };
       await save(records => {
@@ -40,19 +45,23 @@ export function PatientForm({ patient, today, save }: PatientFormProps) {
         const updated = { createdOn: today, summary: value(data, 'summary'), nextAction: '', ...original, ...fields };
         return { ...records, patients: upsert(records.patients, updated) };
       });
-      navigate('/patients/' + id);
+      navigate(fromAssigned ? assignedPatientsRoute : '/patients/' + id);
     }}>
       <Field label={t('Full name')}><input name="name" autoComplete="off" defaultValue={patient?.name} required maxLength={255} /></Field>
       <div className="form-grid">
         <Field label={t('Phone')}><input type="tel" name="phone" defaultValue={patient?.phone} maxLength={255} /></Field>
         {patient && <Field label={t('Email')}><input type="email" name="email" defaultValue={patient.email} maxLength={255} /></Field>}
-        <Field label={t('Status')}><select name="status" defaultValue={patient?.status ?? 'Active'}><Options values={patientStatuses} /></select></Field>
+        <Field label={t('Status')}><select name="status" value={status} onChange={event => setStatus(event.target.value as Patient['status'])}>
+          <Options values={patientStatuses} />
+        </select></Field>
+        {(status === 'Assigned' || patient || assignedOn) && <Field label={t('Assignment date')}><input name="assignedOn" type="date"
+          max={today} value={assignedOn} onChange={event => setAssignedOn(event.target.value)} /></Field>}
         {patient && priority}
       </div>
       {!patient && <><PatientAboutField />{priority}</>}
       <Field label={t('Priority note')}><textarea name="priorityNote" defaultValue={patient?.priorityNote} maxLength={20_000} /></Field>
     </RecordForm>
-    {patient && <a className="button secondary danger settings-action" href={path(back + '/delete')}>{t('Delete patient')}</a>}
+    {patientPath && <a className="button secondary danger settings-action" href={path(patientPath + '/delete')}>{t('Delete patient')}</a>}
   </>;
 }
 

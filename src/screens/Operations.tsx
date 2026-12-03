@@ -1,11 +1,12 @@
 import { lastSeen, t } from '../i18n';
-import { CalendarPlus, CaretRight, Flask, NotePencil, Plus } from '@phosphor-icons/react';
+import { CalendarPlus, CaretRight, Flask, NotePencil, Plus, UsersThree } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { Empty, Field, More, navigate, PageHeader, path, RecordForm, Section, value, newId } from '../components/ui';
+import { Empty, Field, More, navigate, PageHeader, path, Pill, RecordForm, Section, value, newId } from '../components/ui';
 import { formatDate } from '../domain/dates';
 import { labReturnsRoute } from '../domain/lab-returns';
 import { upsert, type RecordChange, type Records, type Visit } from '../domain/model';
 import { missingNextSessionsRoute, missingNextSessionsView, patientNextSession } from '../domain/next-sessions';
+import { assignedPatientsRoute } from '../domain/patient-management';
 import type { ScheduleConflict } from '../domain/schedule-conflicts';
 import { openTasks, planningCandidates, responseReviews } from '../domain/workflows';
 import { openRoute } from '../navigation';
@@ -44,6 +45,12 @@ export function Planning({ records, today, now, labOnly, missingSessionsActive }
         {labFilter}
       </div>}
     </header>
+    {!labOnly && !missingSessionsActive && <a className="panel assigned-queue-link" href={path(assignedPatientsRoute)}>
+      <span className="compact-row-icon" aria-hidden><UsersThree size={19} /></span>
+      <strong>{t('Assigned patients')}</strong>
+      <Pill tone="blue">{records.patients.filter(patient => patient.status === 'Assigned').length}</Pill>
+      <CaretRight size={16} aria-hidden />
+    </a>}
     {missingSessionsActive ? (missingSessions.length ? <ul className="panel compact-list planning-list" aria-label={missingLabel}>
         {missingSessions.map(({ patient }) => <li key={patient.id} className="compact-list-row planning-patient-row">
           <a className="compact-row-link" href={path(`/patients/${patient.id}/next-session?from=${missingNextSessionsView}`)}>
@@ -52,7 +59,7 @@ export function Planning({ records, today, now, labOnly, missingSessionsActive }
           </a>
         </li>)}
       </ul> : <div className="panel"><Empty>{t('No patients are missing next-session details.')}</Empty></div>)
-      : labOnly ? <LabReturnList records={records} today={today} now={now} /> : candidates.length > 0 ? <ul className="panel compact-list planning-list">
+      : labOnly ? <LabReturnList records={records} today={today} now={now} /> : candidates.length > 0 ? <ul className="panel compact-list planning-list" aria-label={t('Ready to book')}>
       {candidates.map(({ patient, seenOn, elapsedDays }) => <li key={patient.id} className="compact-list-row planning-patient-row">
         <a className="compact-row-link" href={path('/patients/' + patient.id)}>
           <span className="compact-row-content">

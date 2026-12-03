@@ -279,7 +279,12 @@ export function saveAppointment(
     kind: overlaps.every(issue => issue.code.startsWith('overlap:')) ? 'Overlapping appointments' : 'Scheduling overlaps',
     reason: 'Confirmed before saving.', recordedAt, conditions: overlaps.map(issue => issue.code),
   });
-  return pruneScheduleOverlapIgnores({ ...records, appointments: upsert(records.appointments, {
+  const newlyScheduled = item.kind === 'Visit' && item.status === 'Scheduled'
+    && (original?.status !== 'Scheduled' || original.patientId !== item.patientId);
+  const patients = newlyScheduled && records.patients.some(patient => patient.id === item.patientId && patient.status === 'Assigned')
+    ? records.patients.map(patient => patient.id === item.patientId ? { ...patient, status: 'Active' as const } : patient)
+    : records.patients;
+  return pruneScheduleOverlapIgnores({ ...records, patients, appointments: upsert(records.appointments, {
     ...item, exceptions: [...(original?.exceptions ?? []), ...exceptions],
     ignoredScheduleOverlapKeys: overlaps.length ? overlaps.map(issue => issue.confirmationKey) : undefined,
   }) });

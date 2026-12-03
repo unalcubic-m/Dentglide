@@ -4,7 +4,7 @@ import {
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { FollowUpList } from '../components/FollowUpList';
-import { AlertBadge, ButtonLink, Empty, More, NewVisitLink, path, Pill, VisitList } from '../components/ui';
+import { AlertBadge, ButtonLink, Empty, More, NewVisitLink, path, PatientAssignmentDate, PatientStatusPill, Pill, VisitList } from '../components/ui';
 import { formatDate } from '../domain/dates';
 import type { Appointment, Encounter, Patient, RecordChange, Records, Visit } from '../domain/model';
 import { canEditNextSession, patientNextSession } from '../domain/next-sessions';
@@ -316,11 +316,12 @@ export default function PatientDetail({ records, patient, today, upcoming, outst
         <div>
           <h1 tabIndex={-1}>{patient.name}</h1>
           <div className="badges">
-            <Pill tone={patient.status === 'Active' ? 'green' : 'neutral'}>{t(patient.status)}</Pill>
+            <PatientStatusPill status={patient.status} />
             {patient.priority !== 'Normal' && <Pill tone="amber">{t('{priority} priority', { priority: t(patient.priority) })}</Pill>}
           </div>
         </div>
       </div>
+      {(patient.assignedOn || patient.status === 'Assigned') && <p><PatientAssignmentDate assignedOn={patient.assignedOn} /></p>}
       <ContactDetails patient={patient} />
       {patient.priorityNote && <p className="patient-profile-priority preserve">{patient.priorityNote}</p>}
     </header>

@@ -92,11 +92,12 @@ test('add, find, book, take a linked note and close treatment without deactivati
   await page.context().setOffline(true);
   await page.getByRole('navigation').getByRole('link', { name: 'Patients' }).click();
   await page.getByRole('link', { name: 'Add patient' }).click();
+  await expect(page.getByLabel('Status')).toHaveValue('Assigned');
   await page.getByLabel('Full name').fill('rÜya meadow');
   await page.getByLabel('Phone').fill('+1 202-555-0150');
   await page.getByLabel('About the patient').fill('Referred for a fictional retainer review.');
   await page.getByRole('button', { name: 'Save patient' }).click();
-  await dismissBookingOffer(page, 'RÜYA MEADOW');
+  await expect(page.locator('.patient-profile-identity').getByText('Assigned', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'RÜYA MEADOW' })).toBeVisible();
   await expect(page.getByText('Referred for a fictional retainer review.')).toBeVisible();
   const treatments = await openPatientGroup(page, 'Treatments');
@@ -640,7 +641,7 @@ test('Nothing arrived hides the Today shortcut and leaves the lab screen usable 
   const saved = await storedRecords();
   expect(saved).toMatchObject({ dailyLabCheck: checked, dailyLabReminder: records.dailyLabReminder });
   const jamie = saved.patients.find(patient => patient.name === 'JAMİE STONE');
-  expect(jamie).toBeDefined();
+  expect(jamie).toMatchObject({ status: 'Assigned' });
   expect(saved.waits).toEqual(expect.arrayContaining([
     { ...lab, status: 'Resolved', endedOn: checked.date },
     expect.objectContaining({ id: 'test-lab-fit', status: 'Resolved', endedOn: checked.date }),
@@ -1081,6 +1082,7 @@ test('a name-only patient can record a first session from Planning and book for 
   await expect(page.getByLabel('Email')).toHaveCount(0);
   await expect(page.getByLabel('About the patient')).toHaveValue('');
   await page.getByLabel('Full name').fill('Robin Finch');
+  await page.getByLabel('Status').selectOption('Active');
   await page.getByRole('button', { name: 'Save patient' }).click();
   await dismissBookingOffer(page, 'ROBİN FİNCH');
   await expect(page.getByText('No patient background recorded.')).toBeVisible();

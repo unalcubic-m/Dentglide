@@ -1,5 +1,5 @@
 import { CalendarBlank, CaretDown, CaretRight, ClipboardText, FileText, FirstAid, ListChecks, UserCircle, Warning } from '@phosphor-icons/react';
-import { Empty, path, Pill } from '../components/ui';
+import { Empty, path, PatientStatusPill, Pill } from '../components/ui';
 import { formatDate } from '../domain/dates';
 import type { PatientSearchGroup, PatientSearchHit, SearchFragment } from '../domain/patient-search';
 import { t } from '../i18n';
@@ -58,7 +58,7 @@ function PatientMatches({ group, hitHref }: { group: PatientSearchGroup; hitHref
         </span>
         <span className="patient-search-badges">
           {patient.priority !== 'Normal' && <Pill tone="amber">{t(patient.priority)}</Pill>}
-          <Pill tone={patient.status === 'Active' ? 'green' : 'neutral'}>{t(patient.status)}</Pill>
+          <PatientStatusPill status={patient.status} />
         </span>
         <CaretRight size={16} aria-hidden />
       </a>

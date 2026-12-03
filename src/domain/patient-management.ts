@@ -1,6 +1,21 @@
 import { z } from 'zod';
+import { getLocale } from '../i18n';
 import { patientStatuses, uppercasePatientName, type Patient, type Records } from './model';
 import { normalizePatientSearch } from './workflows';
+
+export const assignedPatientsView = 'assigned';
+export const assignedPatientsRoute = '/planning?view=' + assignedPatientsView;
+
+export function assignedPatients(records: Records) {
+  return records.patients.filter(patient => patient.status === 'Assigned').sort((left, right) => {
+    if (left.assignedOn !== right.assignedOn) {
+      if (!left.assignedOn) return 1;
+      if (!right.assignedOn) return -1;
+      return left.assignedOn.localeCompare(right.assignedOn);
+    }
+    return left.createdOn.localeCompare(right.createdOn) || left.name.localeCompare(right.name, getLocale());
+  });
+}
 
 const roster = z.strictObject({
   format: z.literal('akisync-patient-list'),
@@ -22,7 +37,7 @@ export function readPatientList(raw: string): RosterEntry[] {
     throw new Error('Choose a valid AkiSync patient list in JSON format.');
   }
   const result = roster.safeParse(parsed);
-  if (!result.success) throw new Error('Choose an AkiSync patient list with valid names and Active or Passive status.');
+  if (!result.success) throw new Error('Choose an AkiSync patient list with valid names and Active, Passive or Assigned status.');
   const entries = result.data.patients;
   if (new Set(entries.map(patient => nameKey(patient.name))).size !== entries.length) {
     throw new Error('The list repeats a patient name. Check the list before importing.');
@@ -34,7 +49,8 @@ export function planPatientImport(records: Records, entries: RosterEntry[]) {
   const existing = new Set(records.patients.map(patient => nameKey(patient.name)));
   const additions = entries.filter(patient => !existing.has(nameKey(patient.name)));
   const active = additions.filter(patient => patient.status === 'Active').length;
-  return { additions, active, passive: additions.length - active, skipped: entries.length - additions.length };
+  const passive = additions.filter(patient => patient.status === 'Passive').length;
+  return { additions, active, passive, assigned: additions.length - active - passive, skipped: entries.length - additions.length };
 }
 
 export function addPatientsFromList(records: Records, entries: RosterEntry[], today: string, createId: () => string) {

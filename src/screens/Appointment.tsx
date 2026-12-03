@@ -13,6 +13,7 @@ import { calendarConflicts, calendarEventLabel, localTimestamp, type DeviceCalen
 import { labReturnsRoute, labReturnsView } from '../domain/lab-returns';
 import { type Appointment, type RecordChange, type Records, type Slot, visitStatuses } from '../domain/model';
 import { nextSessionEstimate } from '../domain/next-sessions';
+import { assignedPatientsRoute, assignedPatientsView } from '../domain/patient-management';
 import type { ScheduleConflict } from '../domain/schedule-conflicts';
 import {
   activeAlerts, adjacentAppointmentSlots, alternativeSlots, appointmentSlotsOnDate, appointmentSuggestionStart, assessSlot, availableDayRange, findAvailableDay, isSlotAvailable, planningCandidates, preferredSlotOnDate, requiresSlotCheck, saveAppointment, type SlotSearch,
@@ -454,6 +455,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
         else if (back.startsWith('/availability')) params.set('from', 'availability');
         else if (back === '/today') params.set('from', 'today');
         else if (back === '/planning') params.set('from', 'planning');
+        else if (back === assignedPatientsRoute) params.set('from', assignedPatientsView);
         else if (back === labReturnsRoute) params.set('from', labReturnsView);
         else if (back === '/attention') params.set('from', 'attention');
         navigate('/appointments/' + next.id + (params.size ? '?' + params : ''));
@@ -463,6 +465,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
           lockReason={patientLockReason} onSelect={selectPatient} />
         {!records.patients.length && <p className="form-hint"><a href={path('/patients/new')}>{t('Add a patient to book their first appointment.')}</a></p>}
         {patient?.status === 'Passive' && <p className="form-hint">{t('{patient} is Passive.', { patient: patient.name })}</p>}
+        {newBooking && patient?.status === 'Assigned' && <p className="form-hint">{t('Saving this booking makes the assigned patient Active.')}</p>}
       </>}
       {isBlock && <div className="form-intro">
         <p>{t('Appointments cannot be added during this time range.')}</p>

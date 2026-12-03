@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Patient } from '../domain/model';
 import { searchBookingPatients } from '../domain/workflows';
 import { t, type Message } from '../i18n';
-import { Empty, path, Pill } from './ui';
+import { Empty, path, PatientStatusPill } from './ui';
 
 const patientPageSize = 8;
 type PatientSearchProps = { patients: Patient[] } & (
@@ -41,7 +41,7 @@ export function PatientSearch({ patients, to, onSelect }: PatientSearchProps) {
               <strong>{patient.name}</strong>
               {lastFour.length === 4 && <small>•••• {lastFour}</small>}
             </span>
-            {patient.status === 'Passive' && <Pill>{t('Passive')}</Pill>}
+            {patient.status !== 'Active' && <PatientStatusPill status={patient.status} />}
             <CaretRight size={15} aria-hidden />
           </>;
           return <li className="compact-list-row patient-search-row" key={patient.id}>

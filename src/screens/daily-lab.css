@@ -101,3 +101,19 @@
 .lab-setting-hint { font-size: var(--text-sm); }
 
 .lab-error { margin-top: var(--space-3); }
+.lab-status-sheet fieldset {
+  min-inline-size: 0;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border: 0;
+}
+.lab-status-sheet legend {
+  padding: 0;
+  color: var(--muted-strong);
+  font-size: var(--text-sm);
+}
+.lab-status-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: var(--space-2);
+}

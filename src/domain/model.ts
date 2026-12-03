@@ -5,7 +5,7 @@ import { eventBufferSchema } from './calendar-event-buffer';
 import { labCheckSchema, labReminderSchema } from './notification-settings';
 
 export const priorities = ['Normal', 'Urgent', 'Extra urgent'] as const;
-export const patientStatuses = ['Active', 'Passive'] as const;
+export const patientStatuses = ['Active', 'Passive', 'Assigned'] as const;
 export const visitStatuses = ['Scheduled', 'Completed', 'Cancelled', 'No-show', 'Postponed'] as const;
 export const contactTypes = ['Clinical visit', 'Phone call', 'Message', 'Other'] as const;
 export const alertTypes = ['Allergy', 'Medication', 'Cardiac', 'Systemic', 'Infectious', 'Other'] as const;
@@ -35,7 +35,7 @@ const time = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 export const slotSchema = z.object({ date, start: time, end: time });
 const patient = z.object({
   id, name: patientName, phone: shortText, email: shortText, status: z.enum(patientStatuses),
-  priority: z.enum(priorities), priorityNote: text, createdOn: date, summary: text, nextAction: text,
+  priority: z.enum(priorities), priorityNote: text, createdOn: date, assignedOn: date.optional(), summary: text, nextAction: text,
   initialNextSession: nextSessionSchema.optional(),
 });
 const treatment = z.object({

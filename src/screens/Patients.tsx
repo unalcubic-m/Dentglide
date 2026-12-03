@@ -2,7 +2,7 @@ import { t } from '../i18n';
 import { CaretRight, MagnifyingGlass, Plus } from '@phosphor-icons/react';
 import { useDeferredValue, useMemo } from 'react';
 import { useRouteField } from '../navigation';
-import { ButtonLink, Empty, Field, Options, PageHeader, path, Pill } from '../components/ui';
+import { ButtonLink, Empty, Field, Options, PageHeader, path, PatientStatusPill, Pill } from '../components/ui';
 import { patientStatuses, priorities, type Records } from '../domain/model';
 import { searchPatientHistory, type PatientSearchHit } from '../domain/patient-search';
 import { searchPatients } from '../domain/workflows';
@@ -45,7 +45,7 @@ export default function Patients({ records }: { records: Records }) {
         <span className="avatar" aria-hidden>{patient.name.split(/\s+/).slice(0, 2).map(word => [...word][0]).join('')}</span>
         <span><strong>{patient.name}</strong><small>{patient.phone || patient.email || t('No contact details')}</small></span>
         {patient.priority !== 'Normal' && <Pill tone="amber">{t(patient.priority)}</Pill>}
-        <Pill tone={patient.status === 'Active' ? 'green' : 'neutral'}>{t(patient.status)}</Pill><CaretRight aria-hidden />
+        <PatientStatusPill status={patient.status} /><CaretRight aria-hidden />
       </a>)}
       {patients.length === 0 && <Empty>{t(records.patients.length ? 'No patients match these filters.' : 'Add your first patient to get started.')}</Empty>}
     </div>}

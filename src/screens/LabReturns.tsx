@@ -56,15 +56,21 @@ export function LabReturnList({ records, today, now }: { records: Records; today
   if (!ready.length && !blocked.length && !booked.length) {
     return <div className="panel"><Empty>{t('No patients with work returned from lab.')}</Empty></div>;
   }
+  const assigned = blocked.filter(({ patient }) => patient.status === 'Assigned');
+  const otherHolds = blocked.filter(({ patient }) => patient.status !== 'Assigned');
 
   return <div className="returned-patients">
     {ready.length > 0 && <section aria-labelledby="returned-ready-heading">
       <h2 id="returned-ready-heading">{t('Ready to book')}</h2>
       <ul className="panel compact-list">{ready.map(entry => <ReturnedPatientRow key={entry.patient.id} entry={entry} />)}</ul>
     </section>}
-    {blocked.length > 0 && <section aria-labelledby="returned-blocked-heading">
+    {assigned.length > 0 && <section aria-labelledby="returned-assigned-heading">
+      <h2 id="returned-assigned-heading">{t('Assigned patients')}</h2>
+      <ul className="panel compact-list">{assigned.map(entry => <ReturnedPatientRow key={entry.patient.id} entry={entry} />)}</ul>
+    </section>}
+    {otherHolds.length > 0 && <section aria-labelledby="returned-blocked-heading">
       <h2 id="returned-blocked-heading">{t('Booking on hold')}</h2>
-      <ul className="panel compact-list">{blocked.map(entry => <ReturnedPatientRow key={entry.patient.id} entry={entry} />)}</ul>
+      <ul className="panel compact-list">{otherHolds.map(entry => <ReturnedPatientRow key={entry.patient.id} entry={entry} />)}</ul>
     </section>}
     {booked.length > 0 && <details className="panel returned-booked" open={bookedOpen}
       onToggle={event => { if (event.currentTarget.open !== bookedOpen) setBookedOpen(event.currentTarget.open); }}>

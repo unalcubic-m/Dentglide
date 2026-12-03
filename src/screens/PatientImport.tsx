@@ -11,27 +11,34 @@ export default function PatientImport({ records, today, chooseFile, save }: {
   save: (change: RecordChange) => Promise<void>;
 }) {
   const [entries, setEntries] = useState<ReturnType<typeof readPatientList>>();
+  const [assignActive, setAssignActive] = useState(true);
   const [result, setResult] = useState<{ added: number; skipped: number }>();
-  const planned = entries && planPatientImport(records, entries);
+  const incoming = entries?.map(entry => assignActive && entry.status === 'Active' ? { ...entry, status: 'Assigned' as const } : entry);
+  const planned = incoming && planPatientImport(records, incoming);
   return <div className="setup-panel">
     <h2>{t('Import patient list')}</h2>
-    {planned && entries ? <RecordForm submit={t('Import patients')} disabled={!planned.additions.length} onSave={async () => {
+    {planned && incoming ? <RecordForm submit={t('Import patients')} disabled={!planned.additions.length} onSave={async () => {
       let actual = planned;
       await save(current => {
-        actual = planPatientImport(current, entries);
-        return addPatientsFromList(current, entries, today, newId);
+        actual = planPatientImport(current, incoming);
+        return addPatientsFromList(current, incoming, today, newId);
       });
       setResult({ added: actual.additions.length, skipped: actual.skipped });
       setEntries(undefined);
     }}>
-      <p role="status">{t(planned.skipped === 1 ? '{active} Active · {passive} Passive · {skipped} existing match'
-        : '{active} Active · {passive} Passive · {skipped} existing matches', { active: planned.active, passive: planned.passive, skipped: planned.skipped })}</p>
+      <label className="check"><input type="checkbox" checked={assignActive} onChange={event => setAssignActive(event.target.checked)} />
+        {t('Import Active entries as Assigned')}
+      </label>
+      <p role="status">{t(planned.skipped === 1 ? '{assigned} Assigned · {active} Active · {passive} Passive · {skipped} existing match'
+        : '{assigned} Assigned · {active} Active · {passive} Passive · {skipped} existing matches',
+        { assigned: planned.assigned, active: planned.active, passive: planned.passive, skipped: planned.skipped })}</p>
       <button type="button" className="button secondary" onClick={() => setEntries(undefined)}>{t('Cancel import')}</button>
     </RecordForm> : <RecordForm submit={t('Choose patient list')} onSave={async () => {
       const file = await chooseFile();
       if (file === undefined) return;
       const next = readPatientList(file);
       setResult(undefined);
+      setAssignActive(true);
       setEntries(next);
     }}>
       <p className="form-intro">{t('Choose an AkiSync JSON patient list. Matching names keep their existing records.')}</p>

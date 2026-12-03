@@ -37,6 +37,7 @@ The preview seeds fictional records and stores edits in the browser. Use the gea
 ## Workflow choices
 
 - Closing a treatment records its closure date and optional note. Active and Passive are set on the patient’s own edit form. Passive records stay searchable, and manual booking shows the Passive status.
+- Assigned patients wait in **Planning → Assigned patients** until their first appointment is saved. The optional **Assignment date** is the date the hospital assigned the patient. The queue puts earlier assignments first and undated patients last. Saving a booking moves the patient to Active and keeps their assignment date.
 - Planning uses urgency weights inherited from the retired Django app and weights elapsed days by three. Completed visits and clinical encounter notes count as contact. For patients without a recorded visit, elapsed time starts from the patient record’s creation date. A scheduled visit dated today or later, an open task that blocks booking, or a waiting response that blocks booking excludes a patient from planning.
 - Appointments use the phone’s local date and time. Initial working hours are Monday–Friday, 09:00–17:00, and can be edited in **Calendar → Availability**. For a manually selected overlap, check **Ignore overlap for this booking** for each affected item, including closures. AkiSync records the confirmation under **Scheduling exceptions**. Manual booking records a separate reason for applicable working-hours exceptions, blocking tasks, and blocking waits.
 - **Calendar** opens in **3 days** and remembers your choice of daily, three-day, weekly, or monthly view. Tap the month to jump to a date. **New appointment**, **Close for appointments**, and **Availability** open for the selected date. **Today** lists upcoming visits.
@@ -50,6 +51,7 @@ The preview seeds fictional records and stores edits in the browser. Use the gea
 - Add tasks for a patient or for the clinic from **Work**. Tasks have no due-date field. New patient tasks have **Block booking while this task is open** checked by default. Completing the task clears the hold, and reopening it restores the hold. Existing tasks carry over as regular tasks.
 - The **Need attention** tile on **Today** counts open tasks. Open it to see the tasks, response reviews, and scheduled visits that have ended and still need a status update.
 - On a patient profile, use **Expected responses → Add lab check** to track a **Laboratory return**. Every waiting response appears in **Response reviews** immediately if the review date is blank, or on the chosen date. **Block booking** holds the patient independently of the review date. Mark the response **Resolved** when it arrives or **Cancelled** when it is no longer expected.
+- **Add patient** and **Daily Laboratory Check → Add Missing Patients / LabCheck Tasks** default new patients to Assigned. When saving a lab return for an existing Passive patient, choose whether to keep them Passive, make them Active, or move them to Assigned.
 
 ## Android build and verification
 
@@ -95,7 +97,7 @@ Under **Work → Settings → Publish to Google Calendar**, choose **Set up publ
 
 AkiSync publishes patient names and appointment times for scheduled and completed visits from midnight yesterday onward in the phone’s scheduling time zone. Earlier published events stay as history. **Saved to the phone calendar** confirms the Android write. Google syncs the change separately, including after the phone reconnects. **Pause publishing** stops writes and keeps the dedicated calendar excluded from AkiSync’s calendar and conflict checks. **Resume publishing** catches up within the current date window.
 
-Under **Work → Settings → Import patient list**, open a JSON file with the format `akisync-patient-list`, version `1`, and a `patients` array of `name` and `status` entries. Use `Active` or `Passive` for status. Review the counts and select **Import patients**. Matching names retain their existing records.
+Under **Work → Settings → Import patient list**, open a JSON file with the format `akisync-patient-list`, version `1`, and a `patients` array of `name` and `status` entries. Use `Active`, `Passive`, or `Assigned` for status. The review defaults to importing Active entries as Assigned. Clear **Import Active entries as Assigned** to use the statuses in the file. Matching names retain their existing records.
 
 To permanently remove one patient and their linked records, open **Patients → [patient] → Edit patient → Delete patient** and confirm.
 

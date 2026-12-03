@@ -12,10 +12,12 @@ import { labReturnsRoute, labReturnsView } from './domain/lab-returns';
 import { z } from 'zod';
 import { slotSchema, type Patient, type RecordChange, type Records, type Visit } from './domain/model';
 import { canEditNextSession, missingNextSessionsRoute, missingNextSessionsView, patientNextSession, savePatientNextSession } from './domain/next-sessions';
+import { assignedPatientsRoute, assignedPatientsView } from './domain/patient-management';
 import { conflictAppointmentIds, pruneScheduleOverlapIgnores, scheduleConflicts } from './domain/schedule-conflicts';
 import { canRecordNextSession, deleteAppointment, newlyBookablePatients, outstandingVisits, saveNextSession, saveVisitOutcome, upcomingVisits } from './domain/workflows';
 import { BookingOffer } from './components/BookingOffer';
 import { AppointmentDetail, AppointmentForm } from './screens/Appointment';
+import { AssignedPatientQueue, AssignmentSummary } from './screens/AssignedPatients';
 import AppointmentDurations from './screens/AppointmentDurations';
 import AvailabilitySettings, { CalendarBufferSettings, NotificationSettings } from './screens/AvailabilitySettings';
 import DailyLabCheck from './screens/DailyLabCheck';
@@ -156,13 +158,14 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
     const appointment = records.appointments.find(item => item.id === id);
     const requestedPatient = records.patients.find(item => item.id === params.get('patient'));
     const from = params.get('from');
+    const fromAssigned = from === assignedPatientsView;
     const calendarDay = appointment?.date ?? validDate;
     const calendarBack = '/calendar' + (calendarDay ? '?date=' + calendarDay : '');
     const profileBack = appointment?.patientId ?? requestedPatient?.id;
     const outcomeReturn = from ? outcomeReturnRoutes.get(from) : undefined;
     const appointmentBack = outcomeReturn ?? (from === 'patient-search' ? '/patients' : from === 'today' ? '/today' : from === 'calendar' ? calendarBack
       : from === 'availability' ? '/availability' + (calendarDay ? '?date=' + calendarDay : '')
-      : from === 'planning' ? '/planning' : from === 'daily-lab' ? labRoute : from === labReturnsView ? labReturnsRoute
+      : fromAssigned ? assignedPatientsRoute : from === 'planning' ? '/planning' : from === 'daily-lab' ? labRoute : from === labReturnsView ? labReturnsRoute
       : from === 'attention' ? '/attention' : from === 'calendar-conflicts' ? '/calendar-conflicts'
       : from === 'ignored-calendar-events' ? '/ignored-calendar-events'
       : profileBack ? '/patients/' + profileBack : calendarBack);
@@ -190,17 +193,20 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
         back={from === 'calendar-conflicts' ? '/calendar-conflicts' : '/calendar'} />;
       case 'patients': {
         if (!id) return <Patients records={records} />;
-        if (id === 'new') return <PatientForm today={today} save={save} />;
+        if (id === 'new') return <PatientForm today={today} save={save} fromAssigned={fromAssigned} />;
         if (!patient) break;
         const props = { patient, today, save };
         if (!sub) {
           const noteId = params.get('note');
           const focusedNote = noteId ? records.notes.find(note => note.id === noteId && note.patientId === patient.id)?.id : undefined;
+          if (fromAssigned && patient.status === 'Assigned' && params.get('view') !== 'profile') return <AssignmentSummary patient={patient} />;
+          const back = fromAssigned ? patient.status === 'Assigned' ? '/patients/' + patient.id + originQuery : assignedPatientsRoute
+            : from === labReturnsView ? labReturnsRoute : undefined;
           return <PatientDetail records={records} upcoming={upcoming} outstanding={outstanding} focusedNote={focusedNote}
-            back={from === labReturnsView ? labReturnsRoute : undefined}
+            back={back}
             openFollowUps={from === labReturnsView && params.get('view') === 'follow-up'} {...props} />;
         }
-        if (sub === 'edit') return <PatientForm {...props} />;
+        if (sub === 'edit') return <PatientForm {...props} fromAssigned={fromAssigned} />;
         if (sub === 'delete') return <DeletePatient patient={patient} save={save} />;
         if (sub === 'memory') return <MemoryForm {...props} />;
         if (sub === 'next-session') {
@@ -292,7 +298,8 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
         }
         break;
       }
-      case 'planning': return <Planning records={records} today={today} now={now} labOnly={params.get('view') === labReturnsView}
+      case 'planning': return params.get('view') === assignedPatientsView ? <AssignedPatientQueue records={records} />
+        : <Planning records={records} today={today} now={now} labOnly={params.get('view') === labReturnsView}
         missingSessionsActive={params.get('view') === missingNextSessionsView} />;
       case 'attention': return <Attention records={records} today={today} outstanding={outstanding} save={save} />;
       case 'appointment-outcomes': return <AppointmentOutcomes visits={outstanding} records={records} today={today}
@@ -327,7 +334,7 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
   if (section === 'appointments') tab = fromPatient ? 'patients' : from ?? 'calendar';
   if ('/' + section === labRoute) tab = from === 'responses' ? 'work' : 'today';
   if (section === 'tasks' || (section === 'patients' && sub === 'responses')) tab = fromPatient ? 'patients' : from ?? 'work';
-  if (tab === labReturnsView) tab = 'planning';
+  if (tab === labReturnsView || tab === assignedPatientsView || (section === 'patients' && from === assignedPatientsView)) tab = 'planning';
   if (tab === 'patient-search') tab = 'patients';
   if (tab === 'attention' || outcomeReturnRoutes.has(tab)) tab = 'today';
   if (tab === 'availability' || tab === 'calendar-conflicts' || tab === 'ignored-calendar-events') tab = 'calendar';

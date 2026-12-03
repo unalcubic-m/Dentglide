@@ -26,8 +26,10 @@ export function confirmedLabs(records: Records, date: string) {
 }
 
 export function confirmLab(records: Records, id: string, today: string): Records {
-  return { ...records, waits: records.waits.map(wait => wait.id === id && wait.type === 'Laboratory return' && wait.status === 'Waiting'
-    ? { ...wait, status: 'Resolved', endedOn: today } : wait) };
+  const job = pendingLabs(records).find(wait => wait.id === id);
+  if (!job) return records;
+  return { ...records, waits: records.waits.map(wait => wait.id === id
+    ? { ...job, status: 'Resolved', endedOn: today } : wait) };
 }
 
 const compareName = (name: string) => normalizePatientSearch(name).trim().replace(/\s+/g, ' ');
@@ -51,7 +53,7 @@ export function recordLabReturn(records: Records, patientId: string, today: stri
 }
 
 export function createLabPatient(records: Records, name: string, today: string, id: string, taskId: string): Records {
-  const patient: Patient = { id, name: uppercasePatientName(name), phone: '', email: '', priority: 'Normal', status: 'Active',
+  const patient: Patient = { id, name: uppercasePatientName(name), phone: '', email: '', priority: 'Normal', status: 'Assigned',
     createdOn: today, priorityNote: '', summary: '', nextAction: '' };
   return confirmPatientLab({ ...records, patients: [...records.patients, patient] }, id, today, taskId);
 }

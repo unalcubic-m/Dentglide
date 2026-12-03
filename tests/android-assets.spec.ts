@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { jumpToCalendarDate } from './calendar';
 import { chooseBookingPatient, chooseBookingStart, dismissBookingOffer, expectBookingTime, openTimePicker } from './booking';
-import type { Wait } from '../src/domain/model';
+import type { Records, Wait } from '../src/domain/model';
 import { fictionalRecords } from '../src/storage/fixtures';
 
 async function mockAndroidBridge(page: Page) {
@@ -500,6 +500,7 @@ test('Android assets choose a folder offline, save readable records and switch t
   await page.getByRole('link', { name: 'Add patient' }).click();
   await page.getByLabel('Full name').fill('Fictional folder Meadow');
   await page.getByLabel('Phone', { exact: true }).fill('+1 202-555-0100');
+  await page.getByLabel('Status').selectOption('Active');
   await page.getByRole('button', { name: 'Save patient' }).click();
   await dismissBookingOffer(page, 'FİCTİONAL FOLDER MEADOW');
   await expect(page.getByRole('heading', { name: 'FİCTİONAL FOLDER MEADOW' })).toBeVisible();
@@ -749,17 +750,97 @@ test('Android assets choose a folder offline, save readable records and switch t
     ],
   })));
   await page.getByRole('button', { name: 'Choose patient list' }).click();
-  await expect(page.getByText('1 Active · 1 Passive · 1 existing match')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Import Active entries as Assigned' })).toBeChecked();
+  await expect(page.getByText('1 Assigned · 0 Active · 1 Passive · 1 existing match')).toBeVisible();
   await page.getByRole('button', { name: 'Import patients' }).click();
-  await dismissBookingOffer(page, 'FİCTİONAL NEW ROSTER');
   await expect(page.getByText('Imported 2 patients. 1 existing match skipped.')).toBeVisible();
   await page.getByRole('button', { name: 'Choose patient list' }).click();
-  await expect(page.getByText('0 Active · 0 Passive · 3 existing matches')).toBeVisible();
+  await expect(page.getByText('0 Assigned · 0 Active · 0 Passive · 3 existing matches')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Import patients' })).toBeDisabled();
   await page.getByRole('navigation').getByRole('link', { name: 'Patients' }).click();
   await expect(page.getByRole('link', { name: /FİCTİONAL FOLDER MEADOW.*Active/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: /FİCTİONAL NEW ROSTER.*Active/ })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Status' }).selectOption('Assigned');
+  await expect(page.getByRole('link', { name: /FİCTİONAL NEW ROSTER.*Assigned/ })).toBeVisible();
   await page.getByRole('combobox', { name: 'Status' }).selectOption('Passive');
   await expect(page.getByRole('link', { name: /FİCTİONAL ARCHİVE ROSTER.*Passive/ })).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
+
+test('Android saves assignment dates and activates on booking or an explicit lab decision', async ({ page }) => {
+  const unexpected = await mockAndroidBridge(page);
+  const records = fictionalRecords(new Date('2026-11-23T08:00:00+03:00'));
+  records.patients.push({ ...records.patients[0], id: 'assigned-later', name: 'Fictional Cedar', status: 'Assigned',
+    phone: '', priority: 'Normal', assignedOn: '2026-11-18' });
+  const passiveCases = [
+    { id: 'passive-keep', name: 'Fictional Ash', choice: 'Keep as Passive', status: 'Passive' },
+    { id: 'passive-activate', name: 'Fictional Birch', choice: 'Make Active', status: 'Active' },
+  ];
+  records.patients.push(...passiveCases.map(({ id, name }) => ({ ...records.patients[0], id, name, status: 'Passive' as const })));
+  await page.addInitScript(seed => {
+    const folder = 'Documents/Assigned-test';
+    localStorage.setItem('akisync-language', 'en');
+    localStorage.setItem('mock-calendar-access', 'true');
+    if (localStorage.getItem('mock-folder')) return;
+    localStorage.setItem('mock-folder', JSON.stringify(folder));
+    localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(seed) }));
+  }, records);
+  const stored = () => page.evaluate(() => {
+    const folder = JSON.parse(localStorage.getItem('mock-folder')!);
+    return JSON.parse(JSON.parse(localStorage.getItem('mock-sqlite-' + folder)!).records);
+  }) as Promise<Records>;
+
+  await page.goto('https://localhost/#/planning');
+  await page.getByRole('link', { name: 'Assigned patients 1' }).click();
+  const queue = page.getByRole('list', { name: 'Assigned patients' });
+  await page.getByRole('link', { name: 'Add patient' }).click();
+  await expect(page.getByLabel('Status')).toHaveValue('Assigned');
+  await page.getByLabel('Full name').fill('Fictional Willow');
+  await page.getByLabel('Assignment date').fill('2026-11-04');
+  await page.getByRole('button', { name: 'Save patient' }).click();
+  await expect(queue.getByRole('listitem').first()).toContainText('FİCTİONAL WİLLOW');
+  await page.reload();
+  await expect(queue.getByRole('listitem').first().locator('time')).toHaveAttribute('datetime', '2026-11-04');
+  await queue.getByRole('link', { name: /FİCTİONAL WİLLOW Assignment date/ }).click();
+  await page.getByRole('link', { name: 'Patient profile' }).click();
+  await expect(page.getByRole('tablist', { name: 'Patient record' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await queue.getByRole('link', { name: 'Schedule an appointment for FİCTİONAL WİLLOW' }).click();
+  await page.getByRole('button', { name: 'Book visit' }).click();
+  await expect(page.getByRole('link', { name: 'Edit appointment', exact: true })).toBeVisible();
+  expect((await stored()).patients.find(patient => patient.name === 'FİCTİONAL WİLLOW')).toMatchObject({
+    status: 'Active', assignedOn: '2026-11-04',
+  });
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await expect(queue.getByRole('listitem')).toHaveCount(1);
+
+  await page.goto('https://localhost/#/daily-lab?from=responses');
+  await page.getByText('Add Missing Patients / LabCheck Tasks', { exact: true }).click();
+  const search = page.getByRole('searchbox', { name: 'Patient name' });
+  const find = page.getByRole('button', { name: 'Find', exact: true });
+  await search.fill('Lena Finch');
+  await find.click();
+  const prompt = page.getByRole('dialog', { name: 'Passive patient found' });
+  await expect(prompt.getByRole('radio', { name: 'Keep as Passive' })).toBeChecked();
+  await prompt.getByRole('radio', { name: 'Make Active' }).check();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  expect((await stored()).patients.find(patient => patient.id === 'demo-lena')?.status).toBe('Passive');
+  expect((await stored()).waits.some(wait => wait.patientId === 'demo-lena')).toBe(false);
+  await find.click();
+  await prompt.getByRole('radio', { name: 'Make Assigned' }).check();
+  await prompt.getByRole('button', { name: 'Save lab return' }).click();
+  await expect(search).toHaveValue('');
+  expect((await stored()).patients.find(patient => patient.id === 'demo-lena')?.status).toBe('Assigned');
+  expect((await stored()).waits).toContainEqual(expect.objectContaining({ patientId: 'demo-lena', status: 'Resolved' }));
+  for (const { id, name, choice, status } of passiveCases) {
+    await search.fill(name);
+    await find.click();
+    await prompt.getByRole('radio', { name: choice }).check();
+    await prompt.getByRole('button', { name: 'Save lab return' }).click();
+    await expect(search).toHaveValue('');
+    const saved = await stored();
+    expect(saved.patients.find(patient => patient.id === id)?.status).toBe(status);
+    expect(saved.waits).toContainEqual(expect.objectContaining({ patientId: id, status: 'Resolved' }));
+  }
   expect(unexpected).toEqual([]);
 });

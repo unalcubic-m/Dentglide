@@ -1,5 +1,5 @@
 import { CaretDown, CaretRight, Check, CheckCircle, Flask, Plus, UserCircle } from '@phosphor-icons/react';
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Field, newId, PageHeader, path, Pill, value } from '../components/ui';
 import { confirmLab, confirmPatientLab, confirmedLabs, createLabPatient, exactLabPatientMatches,
   labResultToday, labRoute, pendingLabs, recordLabReturn } from '../domain/daily-lab';
@@ -17,6 +17,37 @@ const pendingLabel = (count: number) => t('{count} lab cases pending', { count }
 const doneLabel = (count: number) => t('{count} lab cases done today', { count });
 const labDone = (name: string) => t('{name} · LabCheck done', { name });
 type Save = (change: RecordChange) => Promise<void>;
+type SaveLabReturn = (patient: Patient, change: RecordChange) => Promise<boolean>;
+
+function PassivePatientPrompt({ patient, dismiss }: { patient: Patient; dismiss: (status?: Patient['status']) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [status, setStatus] = useState<Patient['status']>('Passive');
+  const choices = [['Passive', 'Keep as Passive'], ['Active', 'Make Active'], ['Assigned', 'Make Assigned']] as const;
+  useLayoutEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, []);
+  return <dialog ref={dialog} className="booking-sheet appointment-action-sheet lab-status-sheet"
+    aria-labelledby="lab-status-heading" aria-describedby="lab-status-patient"
+    onClose={event => dismiss(choices.find(([choice]) => choice === event.currentTarget.returnValue)?.[0])}>
+    <form method="dialog">
+      <header className="booking-sheet-header"><h2 id="lab-status-heading">{t('Passive patient found')}</h2></header>
+      <div className="booking-sheet-content">
+        <p id="lab-status-patient"><strong>{patient.name}</strong></p>
+        <fieldset>
+          <legend>{t('Status after saving the lab return')}</legend>
+          {choices.map(([choice, label]) => <label className="check" key={choice}>
+            <input type="radio" name="labPatientStatus" value={choice} checked={status === choice} onChange={() => setStatus(choice)} />
+            {t(label)}
+          </label>)}
+        </fieldset>
+      </div>
+      <div className="booking-sheet-footer lab-status-footer">
+        <button type="button" className="button secondary" onClick={() => dialog.current?.close()}>{t('Cancel')}</button>
+        <button type="submit" className="button" value={status}>{t('Save lab return')}</button>
+      </div>
+    </form>
+  </dialog>;
+}
 
 export function LabCheckShortcut({ records, today, fromWork = false }: { records: Records; today: string; fromWork?: boolean }) {
   const checked = Boolean(labResultToday(records, today));
@@ -44,8 +75,9 @@ function CaseRow({ wait, patient, onDone, busy }: { wait: Wait; patient?: Patien
   </li>;
 }
 
-function MissingCases({ records, today, now, busy, run, save }: {
-  records: Records; today: string; now: Date; busy: boolean; run: (action: () => Promise<string | void>) => Promise<void>; save: Save;
+function MissingCases({ records, today, now, busy, run, save, saveReturn }: {
+  records: Records; today: string; now: Date; busy: boolean; run: (action: () => Promise<string | void>) => Promise<void>;
+  save: Save; saveReturn: SaveLabReturn;
 }) {
   const [expanded, setExpanded] = useRouteField('labMissingOpen', false);
   const [{ query, reviewPatientId }, setSearch] = useRouteField<{ query: string; reviewPatientId?: string }>('labSearch', { query: '' });
@@ -99,7 +131,7 @@ function MissingCases({ records, today, now, busy, run, save }: {
     void run(async () => {
       let requiresReview = false;
       const taskId = newId();
-      await save(current => {
+      const saved = await saveReturn(patient, current => {
         requiresReview = labReturnReviews(current, today, now).has(patient.id);
         return requiresReview ? current : confirmPatientLab(current, patient.id, today, taskId);
       });
@@ -107,6 +139,7 @@ function MissingCases({ records, today, now, busy, run, save }: {
         showReview(patient);
         return;
       }
+      if (!saved) return;
       finishSearch();
       return labDone(patient.name);
     });
@@ -114,12 +147,10 @@ function MissingCases({ records, today, now, busy, run, save }: {
 
   function addAnotherReturn(patient: Patient, title?: string) {
     void run(async () => {
-      let saved = false;
       const taskId = newId();
-      await save(current => {
+      const saved = await saveReturn(patient, current => {
         if (title === undefined && (confirmedLabs(current, today).some(wait => wait.patientId === patient.id)
           || pendingLabs(current).some(wait => wait.patientId === patient.id))) return current;
-        saved = true;
         return recordLabReturn(current, patient.id, today, taskId, title);
       });
       if (!saved) return;
@@ -130,11 +161,7 @@ function MissingCases({ records, today, now, busy, run, save }: {
 
   function completePending(patient: Patient, job: Wait) {
     void run(async () => {
-      let saved = false;
-      await save(current => {
-        saved = pendingLabs(current).some(wait => wait.id === job.id && wait.patientId === patient.id);
-        return saved ? confirmLab(current, job.id, today) : current;
-      });
+      const saved = await saveReturn(patient, current => confirmLab(current, job.id, today));
       if (!saved) return;
       finishSearch();
       return labDone(patient.name);
@@ -195,7 +222,7 @@ function MissingCases({ records, today, now, busy, run, save }: {
       {hasName && !matches.length && !create && <p className="muted" role="status">{t('No matching patients.')}</p>}
       {create === 'confirm' && <div className="lab-create">
         <strong>{t('Create a patient record for {name}?', { name: query.trim() })}</strong>
-        <p>{t('The LabCheck will be saved as Done on the new record.')}</p>
+        <p>{t('The new patient will be Assigned and the lab return will be marked Done.')}</p>
         <div className="row-actions"><button className="button" type="button" onClick={() => {
           setCreate('form'); requestAnimationFrame(() => firstName.current?.focus());
         }}>{t('Create patient')}</button><button className="text-button" type="button" onClick={() => { setCreate(undefined); focusSearch(); }}>{t('Cancel')}</button></div>
@@ -218,10 +245,37 @@ export default function DailyLabCheck({ records, today, now, back, save, onClose
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [passivePatient, setPassivePatient] = useState<Patient>();
+  const decision = useRef<((status?: Patient['status']) => void) | undefined>(undefined);
   const pending = pendingLabs(records);
   const confirmed = confirmedLabs(records, today);
   const checked = Boolean(labResultToday(records, today));
   const patientFor = (wait: Wait) => records.patients.find(patient => patient.id === wait.patientId);
+
+  useLayoutEffect(() => () => { decision.current?.(); }, []);
+
+  async function saveReturn(patient: Patient, change: RecordChange) {
+    const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    const choice = patient.status === 'Passive' ? await new Promise<Patient['status'] | undefined>(resolve => {
+      decision.current = resolve;
+      setPassivePatient(patient);
+    }) : patient.status;
+    if (!choice) {
+      if (returnFocus?.isConnected) requestAnimationFrame(() => returnFocus.focus());
+      return false;
+    }
+
+    let saved = false;
+    await save(current => {
+      const existing = current.patients.find(row => row.id === patient.id);
+      if (!existing || existing.status !== patient.status) throw new Error('This patient changed. Open the record again.');
+      const next = change(current);
+      saved = next !== current;
+      if (!saved || choice === existing.status) return next;
+      return { ...next, patients: next.patients.map(row => row.id === patient.id ? { ...row, status: choice } : row) };
+    });
+    return saved;
+  }
 
   async function run(action: () => Promise<string | void>) {
     if (busy) return;
@@ -241,13 +295,17 @@ export default function DailyLabCheck({ records, today, now, back, save, onClose
       <div className="lab-section-heading"><h2 id="pending-lab-heading">{t('Pending LabCheck tasks')}</h2><Pill tone="blue">{pendingLabel(pending.length)}</Pill></div>
       {pending.length ? <ul className="panel lab-list">{pending.map(wait => <CaseRow key={wait.id} wait={wait} patient={patientFor(wait)} busy={busy}
         onDone={() => void run(async () => {
-          await save(current => confirmLab(current, wait.id, today));
           const patient = patientFor(wait);
-          return patient ? labDone(patient.name) : undefined;
+          if (patient && await saveReturn(patient, current => confirmLab(current, wait.id, today))) return labDone(patient.name);
         })} />)}</ul>
         : <div className="panel lab-empty"><CheckCircle size={26} aria-hidden /><p>{t('No pending laboratory cases.')}</p></div>}
     </section>
-    <MissingCases records={records} today={today} now={now} busy={busy} run={run} save={save} />
+    <MissingCases records={records} today={today} now={now} busy={busy} run={run} save={save} saveReturn={saveReturn} />
+    {passivePatient && <PassivePatientPrompt patient={passivePatient} dismiss={choice => {
+      setPassivePatient(undefined);
+      decision.current?.(choice);
+      decision.current = undefined;
+    }} />}
     <p className={status ? 'lab-status' : 'visually-hidden'} role="status">{status}</p>
     {confirmed.length > 0 && <details className="panel lab-confirmed">
       <summary><span className="lab-icon lab-icon-green"><CheckCircle size={21} weight="fill" aria-hidden /></span>
