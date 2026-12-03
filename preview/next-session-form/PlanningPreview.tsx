@@ -12,8 +12,8 @@ export const missingSessionView = 'missing-next-session';
 const missingLabel = 'Sonraki seans bilgisi eksik hastalar';
 export const missingRoute = '/planning?view=' + missingSessionView;
 
-function MissingSessionList({ records, today }: { records: Records; today: string }) {
-  const patients = missingSessions(records, today);
+function MissingSessionList({ records, today, readyOnly }: { records: Records; today: string; readyOnly: boolean }) {
+  const patients = missingSessions(records, today, readyOnly);
   const labLabel = t('Patients with work returned from lab');
   return <>
     <header className="page-header planning-header">
@@ -38,14 +38,16 @@ function MissingSessionList({ records, today }: { records: Records; today: strin
   </>;
 }
 
-export default function PlanningPreview({ records, today, now, view }: { records: Records; today: string; now: Date; view: string | null }) {
+export default function PlanningPreview({ records, today, now, view, planningButton }: {
+  records: Records; today: string; now: Date; view: string | null; planningButton: boolean;
+}) {
   const selected = view === missingSessionView;
   return <div className="preview-session-planning">
     <button className="icon-button missing-session-filter" type="button" aria-label={missingLabel} title={missingLabel}
       aria-pressed={selected} onClick={() => openRoute(selected ? '/planning' : missingRoute)}>
       <NotePencil size={22} weight={selected ? 'fill' : 'regular'} aria-hidden />
     </button>
-    {selected ? <MissingSessionList records={records} today={today} />
+    {selected ? <MissingSessionList records={records} today={today} readyOnly={planningButton} />
       : <Planning records={records} today={today} now={now} labOnly={view === labReturnsView} />}
   </div>;
 }

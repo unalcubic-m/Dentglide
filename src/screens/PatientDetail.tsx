@@ -1,14 +1,15 @@
 import {
   ArrowLeft, ArrowRight, CalendarBlank, CaretDown, CaretRight, ClipboardText, ClockCounterClockwise, CopySimple,
-  FileText, FirstAid, ListChecks, Notebook, PencilSimple, Phone, Plus, Warning, type Icon,
+  FileText, FirstAid, ListChecks, NotePencil, Notebook, PencilSimple, Phone, Plus, Warning, type Icon,
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { FollowUpList } from '../components/FollowUpList';
 import { AlertBadge, ButtonLink, Empty, More, NewVisitLink, path, Pill, VisitList } from '../components/ui';
 import { formatDate } from '../domain/dates';
 import type { Appointment, Encounter, Patient, RecordChange, Records, Visit } from '../domain/model';
+import { canEditNextSession, patientNextSession } from '../domain/next-sessions';
 import { activeAlerts, openTasks } from '../domain/workflows';
-import { t } from '../i18n';
+import { getLocale, t } from '../i18n';
 import { useRouteField } from '../navigation';
 import { copyPatientPhone } from '../platform/clipboard';
 import { NoteEditor } from './PatientForms';
@@ -119,20 +120,68 @@ function NextAppointment({ visits, records }: { visits: Visit[]; records: Record
   </section>;
 }
 
+function PatientNextSteps({ records, patient, today, next, href }: {
+  records: Records; patient: Patient; today: string; next?: Visit; href: string;
+}) {
+  const { plan } = patientNextSession(records, patient);
+  const sessionRoute = href + '/next-session?from=patient';
+  const canEdit = canEditNextSession(records, patient, today);
+  const tasks = openTasks(records.tasks).filter(task => task.patientId === patient.id)
+    .sort((left, right) => left.title.localeCompare(right.title, getLocale()));
+  const taskRow = (task: typeof tasks[number]) => <li key={task.id} className="compact-list-row">
+    <a href={path('/tasks/' + task.id + '?from=patient')} className="compact-row-link">
+      <span className="compact-row-icon"><ClipboardText size={19} aria-hidden /></span>
+      <span className="compact-row-content">
+        <strong>{task.title}</strong><small>{t('Task')}{task.blocks && ' · ' + t('Blocks booking')}</small>
+      </span>
+      <CaretRight size={17} aria-hidden />
+    </a>
+  </li>;
+  const session = plan ? <>
+    <span className="compact-row-icon"><NotePencil size={19} aria-hidden /></span>
+    <span className="compact-row-content">
+      <strong>{plan.purpose} · {t('{minutes} min', { minutes: plan.durationMinutes })}</strong>
+      <small>{t('Next session')}{next && ' · ' + t('Scheduled')}</small>
+    </span>
+  </> : undefined;
+
+  if (!tasks.length && !plan && !canEdit) return null;
+  return <section className="patient-profile-section patient-profile-next-steps">
+    <h2>{t('Next steps')}</h2>
+    <ul className="panel compact-list patient-next-steps">
+      {tasks.filter(task => task.blocks).map(taskRow)}
+      {session && <li className="compact-list-row">
+        {next || canEdit ? <a href={path(next ? '/appointments/' + next.id + '?from=patient' : sessionRoute)} className="compact-row-link">
+          {session}<CaretRight size={17} aria-hidden />
+        </a> : <div className="compact-row-link">{session}</div>}
+      </li>}
+      {!plan && canEdit && <li className="compact-list-row">
+        <a href={path(sessionRoute)} className="compact-row-link">
+          <span className="compact-row-icon"><NotePencil size={19} aria-hidden /></span>
+          <span className="compact-row-content"><strong>{t('Add session details')}</strong><small>{t('Next session')}</small></span>
+          <CaretRight size={17} aria-hidden />
+        </a>
+      </li>}
+      {tasks.filter(task => !task.blocks).map(taskRow)}
+    </ul>
+  </section>;
+}
+
 function PatientSummary({ patient, href }: { patient: Patient; href: string }) {
   return <section className="patient-profile-section">
     <div className="patient-profile-section-heading">
-      <h2>{t('Clinical summary')}</h2>
-      <a href={path(href + '/memory')} className="patient-profile-text-link" aria-label={t('Edit patient memory')}>
+      <h2>{t('About the patient')}</h2>
+      <a href={path(href + '/memory')} className="patient-profile-text-link" aria-label={t('Edit patient background')}>
         {t('Edit')}<ArrowRight size={15} aria-hidden />
       </a>
     </div>
-    {(patient.summary || patient.nextAction) ? <div className="panel patient-profile-summary">
-      {patient.summary && <p className="preserve">{patient.summary}</p>}
-      {patient.nextAction && <div className="patient-profile-next-step">
-        <ArrowRight size={16} weight="bold" aria-hidden /><div><strong>{t('Next action')}</strong><p className="preserve">{patient.nextAction}</p></div>
-      </div>}
-    </div> : <div className="panel"><Empty>{t('No clinical summary.')}</Empty></div>}
+    <div className="panel patient-profile-summary">
+      {patient.summary ? <p className="preserve">{patient.summary}</p> : <Empty>{t('No patient background recorded.')}</Empty>}
+      {patient.nextAction && <details className="patient-profile-legacy-note">
+        <summary>{t('Legacy note')}</summary>
+        <p className="preserve">{patient.nextAction}</p>
+      </details>}
+    </div>
   </section>;
 }
 
@@ -298,6 +347,7 @@ export default function PatientDetail({ records, patient, today, upcoming, outst
     </div>
     <div id="patient-panel-overview" role="tabpanel" aria-labelledby="patient-tab-overview" hidden={tab !== 'overview'}>
       {tab === 'overview' && <>
+        <PatientNextSteps records={records} patient={patient} today={today} href={href} next={visits[0]} />
         <NextAppointment visits={visits} records={records} />
         <PatientSummary patient={patient} href={href} />
         <section className="patient-profile-section">

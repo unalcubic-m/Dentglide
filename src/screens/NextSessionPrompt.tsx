@@ -1,47 +1,76 @@
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
+import { NotePencil } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Field, value } from '../components/ui';
-import { maxAppointmentDuration } from '../domain/model';
+import { Field, PageHeader } from '../components/ui';
+import type { BookingDurations } from '../domain/booking-durations';
+import type { NextSession } from '../domain/model';
+import { defaultNextSessionDuration, type patientNextSession } from '../domain/next-sessions';
 import { errorMessage, t } from '../i18n';
+import { BookingDurationPicker } from './BookingDurationPicker';
+import './next-session-form.css';
 
-export default function NextSessionPrompt({ onSave, onSkip }: {
-  onSave: (purpose: string, minutes: number) => Promise<void>;
-  onSkip: () => void;
+type EditorProps = {
+  settings: BookingDurations;
+  saved?: NextSession;
+  onSave: (plan: NextSession) => Promise<void>;
+  onDismiss: () => void;
+};
+
+export function NextSessionPage({ name, back, session, onSave, ...props }: Omit<EditorProps, 'saved' | 'onSave'> & {
+  name: string; back: string; session: ReturnType<typeof patientNextSession>;
+  onSave: (plan: NextSession, expected: ReturnType<typeof patientNextSession>) => Promise<void>;
 }) {
+  const [expected] = useState(session);
+  return <div className="mobile-record-form">
+    <PageHeader title={name} back={back} />
+    <NextSessionEditor {...props} saved={expected.plan} onSave={plan => onSave(plan, expected)} />
+  </div>;
+}
+
+export default function NextSessionPrompt(props: EditorProps) {
+  return <NextSessionEditor {...props} modal />;
+}
+
+function NextSessionEditor({ settings, saved, onSave, onDismiss, modal = false }: EditorProps & { modal?: boolean }) {
   const sheet = useRef<HTMLDialogElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const heading = useId();
+  const [purpose, setPurpose] = useState(saved?.purpose ?? '');
+  const [duration, setDuration] = useState(saved?.durationMinutes ?? defaultNextSessionDuration);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const dialog = sheet.current!;
-    dialog.showModal();
-    return () => dialog.close();
+    const dialog = sheet.current;
+    dialog?.showModal();
+    return () => dialog?.close();
   }, []);
 
   useEffect(() => {
     if (Capacitor.getPlatform() !== 'android') return;
     let active = true;
     const listener = CapacitorApp.addListener('backButton', () => {
-      if (active && !saving.current) onSkip();
+      if (!active) return;
+      const picker = form.current?.querySelector<HTMLDialogElement>('dialog[open]');
+      if (picker) picker.close();
+      else if (!saving.current) onDismiss();
     }).catch(() => undefined);
     return () => {
       active = false;
       void listener.then(handle => handle?.remove()).catch(() => undefined);
     };
-  }, [onSkip]);
+  }, [onDismiss]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving.current) return;
-    const data = new FormData(event.currentTarget);
+    if (saving.current || !purpose.trim()) return;
     saving.current = true;
     setBusy(true);
     setError('');
     try {
-      await onSave(value(data, 'purpose'), Number(value(data, 'minutes')));
+      await onSave({ purpose: purpose.trim(), durationMinutes: duration });
     } catch (failure) {
       setError(errorMessage(failure, 'Could not save. Try again.'));
     } finally {
@@ -50,25 +79,32 @@ export default function NextSessionPrompt({ onSave, onSkip }: {
     }
   }
 
-  return <dialog ref={sheet} className="booking-sheet visit-outcome-sheet" aria-labelledby={heading} onCancel={event => {
-    event.preventDefault();
-    if (!saving.current) onSkip();
-  }}>
-    <header className="booking-sheet-header"><h2 id={heading}>{t('Next session')}</h2></header>
-    <form className="booking-sheet-content" onSubmit={save}>
-      <div className="note-details-fields">
-        <Field label={t('Session purpose')}>
-          <input name="purpose" type="text" required maxLength={255} pattern={'.*\\S.*'} disabled={busy} />
-        </Field>
-        <Field label={t('Duration (minutes)')}>
-          <input name="minutes" type="number" inputMode="numeric" required min={1} max={maxAppointmentDuration} step={1} disabled={busy} />
-        </Field>
-      </div>
+  const content = <>
+    <header className="session-plan-heading">
+      <span className="compact-row-icon"><NotePencil size={19} aria-hidden /></span>
+      <h2 id={heading}>{t('Next session')}</h2>
+    </header>
+    <form ref={form} className="session-plan-editor" onSubmit={save}>
+      <Field label={t('Session purpose')}>
+        <input name="purpose" value={purpose} onChange={event => setPurpose(event.target.value)} required maxLength={255}
+          placeholder={t('E.g. framework try-in')} disabled={busy} />
+      </Field>
+      <BookingDurationPicker session settings={{ ...settings, defaultMinutes: defaultNextSessionDuration }}
+        duration={duration} disabled={busy} onChange={setDuration} />
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="booking-offer-actions">
-        <button type="submit" className="button" disabled={busy}>{busy ? t('Saving…') : t('Save')}</button>
-        <button type="button" className="button secondary" disabled={busy} onClick={onSkip}>{t('Skip')}</button>
+      <div className="session-plan-actions">
+        <button type="button" className="text-button" disabled={busy} onClick={onDismiss}>{t(saved ? 'Cancel' : 'Skip for now')}</button>
+        <button type="submit" className="button" disabled={busy || !purpose.trim()}>{busy ? t('Saving…') : t('Save')}</button>
       </div>
     </form>
+  </>;
+
+  if (!modal) return <section className="panel session-plan-form" aria-labelledby={heading}>{content}</section>;
+  return <dialog ref={sheet} className="booking-sheet session-plan-form" aria-labelledby={heading} onCancel={event => {
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    if (!saving.current) onDismiss();
+  }}>
+    {content}
   </dialog>;
 }

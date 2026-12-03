@@ -203,21 +203,21 @@
 .patient-profile-next-text small { font-size: .8125rem; font-variant-numeric: tabular-nums; }
 
 .patient-profile-summary { overflow: hidden; }
-.patient-profile-summary > p, .patient-profile-next-step {
+.patient-profile-summary > p, .patient-profile-legacy-note {
   padding: .625rem var(--space-3);
 }
 .patient-profile-summary p { color: var(--muted-strong); font-size: var(--text-sm); line-height: 1.4; }
-.patient-profile-next-step {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-2);
-  align-items: start;
-  background: var(--surface-hover);
+.patient-profile-legacy-note { border-block-start: 1px solid var(--border); }
+.patient-profile-legacy-note summary {
+  display: list-item;
+  align-content: center;
+  min-block-size: var(--touch);
   color: var(--accent);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 650;
 }
-.patient-profile-summary > p + .patient-profile-next-step { border-top: 1px solid var(--border); }
-.patient-profile-next-step > svg { margin-top: .2rem; }
-.patient-profile-next-step strong { display: block; margin-bottom: .125rem; font-size: var(--text-xs); }
+.patient-next-steps .compact-row-link > svg { flex: none; margin-inline-start: auto; color: var(--accent); }
 
 .patient-profile-history {
   margin: 0;

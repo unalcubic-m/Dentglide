@@ -1,10 +1,11 @@
 import { lastSeen, t } from '../i18n';
-import { CalendarPlus, Flask, Plus } from '@phosphor-icons/react';
+import { CalendarPlus, CaretRight, Flask, NotePencil, Plus } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Empty, Field, More, navigate, PageHeader, path, RecordForm, Section, value, newId } from '../components/ui';
 import { formatDate } from '../domain/dates';
 import { labReturnsRoute } from '../domain/lab-returns';
 import { upsert, type RecordChange, type Records, type Visit } from '../domain/model';
+import { missingNextSessionsRoute, missingNextSessionsView, patientNextSession } from '../domain/next-sessions';
 import type { ScheduleConflict } from '../domain/schedule-conflicts';
 import { openTasks, planningCandidates, responseReviews } from '../domain/workflows';
 import { openRoute } from '../navigation';
@@ -16,21 +17,42 @@ import { LabReturnList } from './LabReturns';
 
 type Save = (change: RecordChange) => Promise<void>;
 
-export function Planning({ records, today, now, labOnly }: { records: Records; today: string; now: Date; labOnly: boolean }) {
+export function Planning({ records, today, now, labOnly, missingSessionsActive }: {
+  records: Records; today: string; now: Date; labOnly: boolean; missingSessionsActive?: boolean;
+}) {
   const candidates = labOnly ? [] : planningCandidates(records, today);
+  const missingSessions = missingSessionsActive ? candidates.filter(({ patient }) => !patientNextSession(records, patient).plan) : [];
   const filterLabel = t('Patients with work returned from lab');
+  const missingLabel = t('Patients missing next-session details');
+  const labFilter = <button className="icon-button planning-lab-filter" type="button" aria-label={filterLabel} title={filterLabel}
+    aria-pressed={labOnly} onClick={() => openRoute(labOnly ? '/planning' : labReturnsRoute)}>
+    <Flask size={22} weight={labOnly ? 'fill' : 'regular'} aria-hidden />
+  </button>;
   return <>
     <header className="page-header planning-header">
       <div>
         <h1>{t('Planning')}</h1>
-        <p role="status">{labOnly ? filterLabel : t('{count} ready to book', { count: candidates.length })}</p>
+        <p role="status">{labOnly ? filterLabel : missingSessionsActive
+          ? t('{count} patients missing next-session details', { count: missingSessions.length })
+          : t('{count} ready to book', { count: candidates.length })}</p>
       </div>
-      <button className="icon-button planning-lab-filter" type="button" aria-label={filterLabel} title={filterLabel}
-        aria-pressed={labOnly} onClick={() => openRoute(labOnly ? '/planning' : labReturnsRoute)}>
-        <Flask size={22} weight={labOnly ? 'fill' : 'regular'} aria-hidden />
-      </button>
+      {missingSessionsActive === undefined ? labFilter : <div className="planning-filters">
+        <button className="icon-button" type="button" aria-label={missingLabel} title={missingLabel}
+          aria-pressed={missingSessionsActive} onClick={() => openRoute(missingSessionsActive ? '/planning' : missingNextSessionsRoute)}>
+          <NotePencil size={22} weight={missingSessionsActive ? 'fill' : 'regular'} aria-hidden />
+        </button>
+        {labFilter}
+      </div>}
     </header>
-    {labOnly ? <LabReturnList records={records} today={today} now={now} /> : candidates.length > 0 ? <ul className="panel compact-list planning-list">
+    {missingSessionsActive ? (missingSessions.length ? <ul className="panel compact-list planning-list" aria-label={missingLabel}>
+        {missingSessions.map(({ patient }) => <li key={patient.id} className="compact-list-row planning-patient-row">
+          <a className="compact-row-link" href={path(`/patients/${patient.id}/next-session?from=${missingNextSessionsView}`)}>
+            <span className="compact-row-content"><strong>{patient.name}</strong></span>
+            <CaretRight size={18} className="planning-session-icon" aria-hidden />
+          </a>
+        </li>)}
+      </ul> : <div className="panel"><Empty>{t('No patients are missing next-session details.')}</Empty></div>)
+      : labOnly ? <LabReturnList records={records} today={today} now={now} /> : candidates.length > 0 ? <ul className="panel compact-list planning-list">
       {candidates.map(({ patient, seenOn, elapsedDays }) => <li key={patient.id} className="compact-list-row planning-patient-row">
         <a className="compact-row-link" href={path('/patients/' + patient.id)}>
           <span className="compact-row-content">

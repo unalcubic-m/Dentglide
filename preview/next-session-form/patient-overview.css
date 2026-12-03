@@ -1,0 +1,10 @@
+/* The preview supplies its own next steps and background inside the regular overview panel. */
+.patient-overview-preview #patient-panel-overview > .patient-profile-next-steps,
+.patient-overview-preview #patient-panel-overview > .patient-profile-section:has(> .patient-profile-section-heading a[href$="/memory"]) {
+  display: none;
+}
+
+.patient-create-preview .field:has(:required) > span::after {
+  content: ' *';
+  color: var(--accent);
+}

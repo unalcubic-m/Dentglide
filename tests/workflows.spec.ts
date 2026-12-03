@@ -21,6 +21,20 @@ async function openPatientGroup(page: Page, name: string) {
   return group;
 }
 
+async function chooseSessionDuration(page: Page, hours: number, minutes: number) {
+  await page.getByRole('button', { name: /^Custom(?: · .+)?$/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Custom duration' });
+  const hourWheel = picker.getByRole('spinbutton', { name: 'Hours' });
+  const minuteWheel = picker.getByRole('spinbutton', { name: 'Minutes' });
+  await hourWheel.press('Home');
+  for (let index = 0; index < hours; index++) await hourWheel.press('ArrowUp');
+  await minuteWheel.press('Home');
+  for (let index = 0; index < Math.floor(minutes / 5); index++) await minuteWheel.press('PageUp');
+  for (let index = 0; index < minutes % 5; index++) await minuteWheel.press('ArrowUp');
+  await expect(picker.getByRole('status')).toHaveText(`${hours * 60 + minutes} min`);
+  await picker.getByRole('button', { name: 'Use duration' }).click();
+}
+
 function calendarLayout(page: Page) {
   return page.locator('.page-header').getByRole('combobox', { name: 'Calendar layout' });
 }
@@ -80,9 +94,11 @@ test('add, find, book, take a linked note and close treatment without deactivati
   await page.getByRole('link', { name: 'Add patient' }).click();
   await page.getByLabel('Full name').fill('rÜya meadow');
   await page.getByLabel('Phone').fill('+1 202-555-0150');
+  await page.getByLabel('About the patient').fill('Referred for a fictional retainer review.');
   await page.getByRole('button', { name: 'Save patient' }).click();
   await dismissBookingOffer(page, 'RÜYA MEADOW');
   await expect(page.getByRole('heading', { name: 'RÜYA MEADOW' })).toBeVisible();
+  await expect(page.getByText('Referred for a fictional retainer review.')).toBeVisible();
   const treatments = await openPatientGroup(page, 'Treatments');
   await page.getByRole('link', { name: 'Add treatment' }).click();
   await page.getByLabel('Title').fill('Fictional retainer review');
@@ -878,12 +894,13 @@ test('completing a visit offers booking for the newly eligible patient', async (
   const offer = page.getByRole('dialog', { name: 'Ready to book' });
   const plan = page.getByRole('dialog', { name: 'Next session' });
   await expect(plan.getByRole('textbox', { name: 'Session purpose' })).toHaveValue('');
-  await expect(plan.getByRole('spinbutton', { name: 'Duration (minutes)' })).toHaveValue('');
+  await expect(plan.getByRole('button', { name: '90 min' })).toHaveAttribute('aria-pressed', 'true');
   await expect(offer).toHaveCount(0);
-  await plan.getByRole('button', { name: 'Skip' }).click();
+  await plan.getByRole('button', { name: 'Skip for now' }).click();
   await expect(offer).toContainText('MİRA ARDEN');
   await offer.getByRole('button', { name: 'Book visit' }).click();
   await expect(page.getByRole('button', { name: 'Patient MİRA ARDEN' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '90 min' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('link', { name: 'Back', exact: true }).click();
   await page.reload();
   await expect(page.locator('.row-heading .pill')).toHaveText('Completed');
@@ -1035,7 +1052,7 @@ test('completing with a lab follow-up can record the next session on the finishe
   await page.getByRole('button', { name: 'Complete and save follow-up' }).click();
   await expect(plan).toBeVisible();
   await plan.getByRole('textbox', { name: 'Session purpose' }).fill('Crown try-in');
-  await plan.getByRole('spinbutton', { name: 'Duration (minutes)' }).fill('75');
+  await chooseSessionDuration(page, 1, 15);
   await plan.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(plan).toHaveCount(0);
   await page.reload();
@@ -1057,6 +1074,53 @@ test('completing with a lab follow-up can record the next session on the finishe
   await page.getByRole('link', { name: 'MİRA ARDEN', exact: true }).click();
   await openPatientGroup(page, 'Follow-ups');
   await expect(page.getByRole('link', { name: /^Lab check/ })).toBeVisible();
+});
+
+test('a name-only patient can record a first session from Planning and book for its exact duration', async ({ page }) => {
+  await page.goto('/#/patients/new');
+  await expect(page.getByLabel('Email')).toHaveCount(0);
+  await expect(page.getByLabel('About the patient')).toHaveValue('');
+  await page.getByLabel('Full name').fill('Robin Finch');
+  await page.getByRole('button', { name: 'Save patient' }).click();
+  await dismissBookingOffer(page, 'ROBİN FİNCH');
+  await expect(page.getByText('No patient background recorded.')).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: 'Planning' }).click();
+  const checklist = page.getByRole('button', { name: 'Patients missing next-session details' });
+  const lab = page.getByRole('button', { name: 'Patients with work returned from lab' });
+  await checklist.click();
+  await expect(lab).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('link', { name: 'JONAH LAKE' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'ELİ DEMİR' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'ROBİN FİNCH', exact: true }).click();
+  await page.getByLabel('Session purpose').fill('Fit check');
+  await chooseSessionDuration(page, 0, 47);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(checklist).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('link', { name: 'ROBİN FİNCH', exact: true })).toHaveCount(0);
+  await checklist.click();
+  await page.getByRole('link', { name: 'ROBİN FİNCH', exact: true }).click();
+  await expect(page.getByRole('link', { name: /Fit check · 47 min/ })).toBeVisible();
+  await page.getByRole('link', { name: 'New appointment' }).click();
+  await expect(page.getByRole('button', { name: '47 min' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Visit title').fill('Fitting appointment');
+  await page.getByRole('button', { name: 'Book visit' }).click();
+  await expect(page.getByRole('heading', { name: 'Fitting appointment' })).toBeVisible();
+  await page.getByRole('link', { name: 'ROBİN FİNCH', exact: true }).click();
+  await expect(page.getByRole('link', { name: /Fit check · 47 min.*Scheduled/ })).toBeVisible();
+  await openPatientGroup(page, 'Tasks');
+  await page.getByRole('link', { name: 'Add task' }).click();
+  await page.getByLabel('Title').fill('Confirm fitting materials');
+  await page.getByRole('button', { name: 'Save task' }).click();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  const overview = page.getByRole('tabpanel', { name: 'Overview' });
+  const task = overview.getByRole('link', { name: /Confirm fitting materials.*Blocks booking/ });
+  await expect(overview.getByRole('link', { name: /Fit check · 47 min/ })).toBeVisible();
+  await task.click();
+  const done = page.getByRole('button', { name: 'Completed', exact: true });
+  await done.click();
+  await expect(done).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await expect(task).toHaveCount(0);
 });
 
 test('resolving a blocking wait makes a patient with zero treatments eligible', async ({ page }) => {

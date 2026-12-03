@@ -3,6 +3,7 @@ import { decodeRecords, emptyRecords, type Appointment, type BreakRule, type Rec
 import { breakPreviewDates, breaksForDate, nextClinicDates } from '../src/domain/availability';
 import { addDays } from '../src/domain/dates';
 import { calendarConflicts, localTimestamp, normalizeCalendarEvent, type DeviceCalendarEvent } from '../src/domain/device-calendar';
+import { nextSessionEstimate, patientNextSession, savePatientNextSession } from '../src/domain/next-sessions';
 import { pruneScheduleOverlapIgnores, scheduleConflicts, setLocalOverlapIgnored } from '../src/domain/schedule-conflicts';
 import { adjacentAppointmentSlots, alternativeSlots, appointmentOpeningsOn, appointmentSlotsOnDate, assessSlot, availableDayRange, canRecordNextSession, findAvailableDay, newlyBookablePatients, openTasks, planningCandidates, preferredSlotOnDate, responseReviews, saveAppointment, saveNextSession, saveVisitOutcome, searchBookingPatients, suggestAppointmentTimes, upcomingVisits } from '../src/domain/workflows';
 
@@ -25,6 +26,19 @@ describe('next session after a completed visit', () => {
   const completed = { ...visit, status: 'Completed' as const };
   const nextSession = { purpose: 'Try-in', durationMinutes: 45 };
   const before = { ...records, appointments: [completed] };
+
+  it('uses only the latest completed visit and rejects saving an outdated session editor', () => {
+    const [patient] = records.patients;
+    const first = savePatientNextSession(records, patient.id, patientNextSession(records, patient), nextSession, today);
+    const reloaded = decodeRecords(JSON.parse(JSON.stringify(first)));
+    expect(nextSessionEstimate(reloaded, reloaded.patients[0])).toEqual({ ...nextSession, source: 'saved' });
+    expect(() => savePatientNextSession(reloaded, patient.id, patientNextSession(records, patient),
+      { ...nextSession, durationMinutes: 30 }, today)).toThrow();
+
+    const older = { ...completed, date: '2026-11-20', id: 'older', nextSession };
+    const afterVisit = { ...reloaded, appointments: [older, completed] };
+    expect(nextSessionEstimate(afterVisit, reloaded.patients[0])).toEqual({ source: 'fallback', durationMinutes: 90 });
+  });
 
   it('keeps the estimate on its originating visit through reloads, retries and appointment edits', () => {
     const legacy = decodeRecords(before);

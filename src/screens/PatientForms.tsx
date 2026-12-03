@@ -14,20 +14,30 @@ type Save = (change: RecordChange) => Promise<void>;
 type PatientFormProps = { patient?: Patient; today: string; save: Save };
 type DetailFormProps = { patient: Patient; today: string; save: Save };
 
+function PatientAboutField({ summary }: { summary?: string }) {
+  return <Field label={t('About the patient')}>
+    <textarea name="summary" rows={summary === undefined ? 3 : 5} defaultValue={summary} maxLength={20_000}
+      placeholder={t('E.g. wants five crowns. Referred by Dr. Yılmaz.')} />
+  </Field>;
+}
+
 export function PatientForm({ patient, today, save }: PatientFormProps) {
   const back = patient ? '/patients/' + patient.id : '/patients';
+  const priority = <Field label={t('Priority')}>
+    <select name="priority" defaultValue={patient?.priority ?? 'Normal'}><Options values={priorities} /></select>
+  </Field>;
   return <>
     <PageHeader title={t(patient ? 'Edit patient' : 'Add patient')} back={back} />
     <RecordForm cancel={back} submit={t('Save patient')} onSave={async data => {
       const id = patient?.id ?? newId();
       const fields = {
-        id, name: value(data, 'name'), phone: value(data, 'phone'), email: value(data, 'email'),
+        id, name: value(data, 'name'), phone: value(data, 'phone'), email: patient ? value(data, 'email') : '',
         status: value(data, 'status') as Patient['status'], priority: value(data, 'priority') as Patient['priority'],
         priorityNote: value(data, 'priorityNote'),
       };
       await save(records => {
         const original = records.patients.find(item => item.id === id);
-        const updated = { createdOn: today, summary: '', nextAction: '', ...original, ...fields };
+        const updated = { createdOn: today, summary: value(data, 'summary'), nextAction: '', ...original, ...fields };
         return { ...records, patients: upsert(records.patients, updated) };
       });
       navigate('/patients/' + id);
@@ -35,10 +45,11 @@ export function PatientForm({ patient, today, save }: PatientFormProps) {
       <Field label={t('Full name')}><input name="name" autoComplete="off" defaultValue={patient?.name} required maxLength={255} /></Field>
       <div className="form-grid">
         <Field label={t('Phone')}><input type="tel" name="phone" defaultValue={patient?.phone} maxLength={255} /></Field>
-        <Field label={t('Email')}><input type="email" name="email" defaultValue={patient?.email} maxLength={255} /></Field>
+        {patient && <Field label={t('Email')}><input type="email" name="email" defaultValue={patient.email} maxLength={255} /></Field>}
         <Field label={t('Status')}><select name="status" defaultValue={patient?.status ?? 'Active'}><Options values={patientStatuses} /></select></Field>
-        <Field label={t('Priority')}><select name="priority" defaultValue={patient?.priority ?? 'Normal'}><Options values={priorities} /></select></Field>
+        {patient && priority}
       </div>
+      {!patient && <><PatientAboutField />{priority}</>}
       <Field label={t('Priority note')}><textarea name="priorityNote" defaultValue={patient?.priorityNote} maxLength={20_000} /></Field>
     </RecordForm>
     {patient && <a className="button secondary danger settings-action" href={path(back + '/delete')}>{t('Delete patient')}</a>}
@@ -48,16 +59,15 @@ export function PatientForm({ patient, today, save }: PatientFormProps) {
 export function MemoryForm({ patient, save }: DetailFormProps) {
   const back = '/patients/' + patient.id;
   return <>
-    <PageHeader title={t('Edit patient memory')} subtitle={patient.name} back={back} />
+    <PageHeader title={t('Edit patient background')} subtitle={patient.name} back={back} />
     <RecordForm cancel={back} onSave={async data => {
       await save(records => ({
         ...records, patients: records.patients.map(item => item.id === patient.id
-          ? { ...item, summary: value(data, 'summary'), nextAction: value(data, 'nextAction') } : item),
+          ? { ...item, summary: value(data, 'summary') } : item),
       }));
       navigate(back);
     }}>
-      <Field label={t('Clinical summary')}><textarea name="summary" rows={5} defaultValue={patient.summary} maxLength={20_000} /></Field>
-      <Field label={t('Next action')}><textarea name="nextAction" rows={3} defaultValue={patient.nextAction} maxLength={20_000} /></Field>
+      <PatientAboutField summary={patient.summary} />
     </RecordForm>
   </>;
 }

@@ -4,12 +4,14 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { useDeviceCalendarAccess } from './components/DeviceCalendarAccess';
 import { GoogleCalendarPublishing, useGoogleCalendarPublishing } from './components/GoogleCalendarPublishing';
 import { ButtonLink, Empty, PageHeader, path } from './components/ui';
+import { getBookingDurations } from './domain/booking-durations';
 import { localDate } from './domain/dates';
 import { updateCallbacksForBookings } from './domain/booking-callbacks';
 import { labFollowUpsRoute, labResultMessage, labRoute } from './domain/daily-lab';
 import { labReturnsRoute, labReturnsView } from './domain/lab-returns';
 import { z } from 'zod';
 import { slotSchema, type Patient, type RecordChange, type Records, type Visit } from './domain/model';
+import { canEditNextSession, missingNextSessionsRoute, missingNextSessionsView, patientNextSession, savePatientNextSession } from './domain/next-sessions';
 import { conflictAppointmentIds, pruneScheduleOverlapIgnores, scheduleConflicts } from './domain/schedule-conflicts';
 import { canRecordNextSession, deleteAppointment, newlyBookablePatients, outstandingVisits, saveNextSession, saveVisitOutcome, upcomingVisits } from './domain/workflows';
 import { BookingOffer } from './components/BookingOffer';
@@ -18,7 +20,7 @@ import AppointmentDurations from './screens/AppointmentDurations';
 import AvailabilitySettings, { CalendarBufferSettings, NotificationSettings } from './screens/AvailabilitySettings';
 import DailyLabCheck from './screens/DailyLabCheck';
 import AppointmentOutcomes, { outcomeReturnRoutes } from './screens/AppointmentOutcomes';
-import NextSessionPrompt from './screens/NextSessionPrompt';
+import NextSessionPrompt, { NextSessionPage } from './screens/NextSessionPrompt';
 import Calendar from './screens/Calendar';
 import { CalendarConflictBanner, CalendarConflicts, useUpcomingCalendarEvents } from './screens/CalendarConflicts';
 import IgnoredEvents from './screens/IgnoredCalendarEvents';
@@ -136,7 +138,9 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
       });
       setRecords(saved);
       const savedOn = localDate();
-      if (completingVisit?.status === 'Scheduled' && readRoute() === route && canRecordNextSession(saved, completingVisit, savedOn)) {
+      const completingPatient = completingVisit && saved.patients.find(item => item.id === completingVisit.patientId);
+      if (completingVisit?.status === 'Scheduled' && completingPatient && readRoute() === route
+        && patientNextSession(saved, completingPatient).visitId === completingVisit.id && canRecordNextSession(saved, completingVisit, savedOn)) {
         setNextSessionVisit({ id: completingVisit.id, patientId: completingVisit.patientId });
       }
       const newlyReady = offerBooking && previous ? newlyBookablePatients(previous, saved, savedOn) : [];
@@ -199,6 +203,19 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
         if (sub === 'edit') return <PatientForm {...props} />;
         if (sub === 'delete') return <DeletePatient patient={patient} save={save} />;
         if (sub === 'memory') return <MemoryForm {...props} />;
+        if (sub === 'next-session') {
+          const fromChecklist = from === missingNextSessionsView;
+          const back = fromChecklist ? missingNextSessionsRoute : '/patients/' + patient.id;
+          const session = patientNextSession(records, patient);
+          if ((fromChecklist && session.plan) || !canEditNextSession(records, patient, today)) {
+            return <PageHeader title={t('Page unavailable')} back={back} />;
+          }
+          return <NextSessionPage name={patient.name} back={back} session={session} settings={getBookingDurations(records)}
+            onDismiss={() => finishRoute(back)} onSave={async (plan, expected) => {
+              await save(current => savePatientNextSession(current, patient.id, expected, plan, localDate()), { offerBooking: false });
+              if (readRoute() === route) finishRoute(back);
+            }} />;
+        }
         if (sub === 'notes') {
           const note = records.notes.find(item => item.id === relatedId && item.patientId === patient.id);
           if (relatedId === 'new' || note) return <NoteForm {...props} records={records} note={note} linkedId={params.get('appointment') ?? undefined} />;
@@ -275,7 +292,8 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
         }
         break;
       }
-      case 'planning': return <Planning records={records} today={today} now={now} labOnly={params.get('view') === labReturnsView} />;
+      case 'planning': return <Planning records={records} today={today} now={now} labOnly={params.get('view') === labReturnsView}
+        missingSessionsActive={params.get('view') === missingNextSessionsView} />;
       case 'attention': return <Attention records={records} today={today} outstanding={outstanding} save={save} />;
       case 'appointment-outcomes': return <AppointmentOutcomes visits={outstanding} records={records} today={today}
         fromAttention={from === 'attention'} />;
@@ -305,7 +323,8 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
   const from = params.get('from');
   const fromPatient = from === 'patient' || (section === 'patients' && sub === 'responses' && !from);
   let tab = section;
-  if (section === 'appointments') tab = from ?? 'calendar';
+  if (section === 'patients' && sub === 'next-session' && from === missingNextSessionsView) tab = 'planning';
+  if (section === 'appointments') tab = fromPatient ? 'patients' : from ?? 'calendar';
   if ('/' + section === labRoute) tab = from === 'responses' ? 'work' : 'today';
   if (section === 'tasks' || (section === 'patients' && sub === 'responses')) tab = fromPatient ? 'patients' : from ?? 'work';
   if (tab === labReturnsView) tab = 'planning';
@@ -339,9 +358,9 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
       {notice && <><CheckCircle size={18} weight="fill" aria-hidden /><span>{t(notice.message)}</span>
         <button type="button" aria-label={t('Close')} onClick={() => setNotice(undefined)}><X size={17} aria-hidden /></button></>}
     </div>
-    {nextSessionVisit && onCompletionScreen && !sub && <NextSessionPrompt onSkip={dismissNextSession}
-      onSave={async (purpose, durationMinutes) => {
-        await save(current => saveNextSession(current, nextSessionVisit, { purpose, durationMinutes }, localDate()), { offerBooking: false });
+    {records && nextSessionVisit && onCompletionScreen && !sub && <NextSessionPrompt onDismiss={dismissNextSession}
+      settings={getBookingDurations(records)} onSave={async plan => {
+        await save(current => saveNextSession(current, nextSessionVisit, plan, localDate()), { offerBooking: false });
         setNextSessionVisit(undefined);
       }} />}
     {bookingOffer.length > 0 && !(nextSessionVisit && onCompletionScreen) && <BookingOffer patients={bookingOffer} onDismiss={() => setBookingOffer([])} onProceed={() => {

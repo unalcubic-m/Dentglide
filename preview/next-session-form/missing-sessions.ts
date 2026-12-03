@@ -1,40 +1,46 @@
 import { nextSessionSchema, upsert, type NextSession, type Patient, type Visit } from '../../src/domain/model';
-import { slotOrder } from '../../src/domain/workflows';
+import { readyToBookPatients, slotOrder } from '../../src/domain/workflows';
 import { getLocale } from '../../src/i18n';
 import type { PreviewRecords } from './records';
 
 type PatientSession = { patient: Patient; completed?: Visit; nextSession?: NextSession };
 
-function eligibleSessions(records: PreviewRecords, today: string): PatientSession[] {
-  const booked = new Set<string>();
-  const completed = new Map<string, Visit>();
-  for (const visit of records.appointments) {
-    if (visit.kind !== 'Visit') continue;
-    if (visit.status === 'Scheduled' && visit.date >= today) booked.add(visit.patientId);
-    if (visit.status !== 'Completed') continue;
-    const previous = completed.get(visit.patientId);
-    if (!previous || (slotOrder(visit, previous) || visit.end.localeCompare(previous.end) || visit.id.localeCompare(previous.id)) > 0) {
-      completed.set(visit.patientId, visit);
-    }
+function savedSessions(records: PreviewRecords) {
+  const sessions = new Map<string, Omit<PatientSession, 'patient'>>();
+  for (const { patientId, purpose, durationMinutes } of records.initialNextSessions ?? []) {
+    sessions.set(patientId, { nextSession: { purpose, durationMinutes } });
   }
-
-  const initial = new Map(records.initialNextSessions?.map(({ patientId, purpose, durationMinutes }) => [patientId, { purpose, durationMinutes }]));
-  const sessions: PatientSession[] = [];
-  for (const patient of records.patients) {
-    if (patient.status !== 'Active' || booked.has(patient.id)) continue;
-    const last = completed.get(patient.id);
-    // A completed visit starts a new step, including when the clinician skipped its form.
-    sessions.push({ patient, completed: last, nextSession: last ? last.nextSession : initial.get(patient.id) });
+  for (const visit of records.appointments) {
+    if (visit.kind !== 'Visit' || visit.status !== 'Completed') continue;
+    const previous = sessions.get(visit.patientId)?.completed;
+    if (!previous || (slotOrder(visit, previous) || visit.end.localeCompare(previous.end) || visit.id.localeCompare(previous.id)) > 0) {
+      // A completed visit starts a new step, including when its session form was skipped.
+      sessions.set(visit.patientId, { completed: visit, nextSession: visit.nextSession });
+    }
   }
   return sessions;
 }
 
-export function patientSession(records: PreviewRecords, patientId: string, today: string) {
-  return eligibleSessions(records, today).find(({ patient }) => patient.id === patientId);
+export function nextSessionEstimate(records: PreviewRecords, patientId: string) {
+  const saved = savedSessions(records).get(patientId)?.nextSession;
+  return saved ? { ...saved, source: 'saved' as const } : { durationMinutes: 90, purpose: undefined, source: 'fallback' as const };
 }
 
-export function missingSessions(records: PreviewRecords, today: string) {
-  return eligibleSessions(records, today).filter(row => !row.nextSession)
+function eligibleSessions(records: PreviewRecords, today: string, readyOnly: boolean): PatientSession[] {
+  const booked = new Set(records.appointments.flatMap(visit => visit.kind === 'Visit' && visit.status === 'Scheduled'
+    && visit.date >= today ? [visit.patientId] : []));
+  const candidates = readyOnly ? readyToBookPatients(records, today)
+    : records.patients.filter(patient => patient.status === 'Active' && !booked.has(patient.id));
+  const sessions = savedSessions(records);
+  return candidates.map(patient => ({ patient, ...sessions.get(patient.id) }));
+}
+
+export function patientSession(records: PreviewRecords, patientId: string, today: string, readyOnly: boolean) {
+  return eligibleSessions(records, today, readyOnly).find(({ patient }) => patient.id === patientId);
+}
+
+export function missingSessions(records: PreviewRecords, today: string, readyOnly: boolean) {
+  return eligibleSessions(records, today, readyOnly).filter(row => !row.nextSession)
     .sort((a, b) => a.patient.name.localeCompare(b.patient.name, getLocale()) || a.patient.id.localeCompare(b.patient.id));
 }
 
@@ -42,11 +48,11 @@ function sameSession(a?: NextSession, b?: NextSession) {
   return a?.purpose === b?.purpose && a?.durationMinutes === b?.durationMinutes;
 }
 
-export function savePatientSession(records: PreviewRecords, expected: PatientSession, input: NextSession, today: string): PreviewRecords {
+export function savePatientSession(records: PreviewRecords, expected: PatientSession, input: NextSession, today: string, readyOnly: boolean): PreviewRecords {
   const parsed = nextSessionSchema.safeParse(input);
   if (!parsed.success) throw new Error('Enter a next session and a valid duration.');
   const id = expected.patient.id;
-  const current = patientSession(records, id, today);
+  const current = patientSession(records, id, today, readyOnly);
   if (!current || current.completed?.id !== expected.completed?.id
     || (!sameSession(current.nextSession, expected.nextSession) && !sameSession(current.nextSession, parsed.data))) {
     throw new Error('This appointment changed. Open it again and try again.');

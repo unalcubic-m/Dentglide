@@ -36,6 +36,7 @@ export const slotSchema = z.object({ date, start: time, end: time });
 const patient = z.object({
   id, name: patientName, phone: shortText, email: shortText, status: z.enum(patientStatuses),
   priority: z.enum(priorities), priorityNote: text, createdOn: date, summary: text, nextAction: text,
+  initialNextSession: nextSessionSchema.optional(),
 });
 const treatment = z.object({
   id, patientId: id, title, startedOn: date,

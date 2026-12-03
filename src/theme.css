@@ -434,7 +434,9 @@ small { font-size: var(--text-sm); }
 }
 .planning-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); }
 .planning-header p { margin-top: var(--space-1); color: var(--muted-strong); font-size: var(--text-sm); }
-.planning-lab-filter[aria-pressed='true'] { background: var(--blue-soft); border-color: var(--accent); }
+.planning-filters { display: flex; gap: var(--space-2); }
+.planning-session-icon { flex: none; margin-inline-start: auto; color: var(--accent); }
+.planning-filters [aria-pressed='true'], .planning-lab-filter[aria-pressed='true'] { background: var(--blue-soft); border-color: var(--accent); }
 .planning-patient-row { min-height: 3.75rem; gap: var(--space-1); }
 .planning-patient-row .compact-row-content { font-size: var(--text-base); }
 .planning-patient-row .compact-row-content small { font-size: var(--text-sm); }

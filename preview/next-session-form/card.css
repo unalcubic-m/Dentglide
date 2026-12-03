@@ -5,7 +5,7 @@
   scroll-margin-block-start: var(--space-3);
 }
 
-.next-session-card h2 { font-size: 1.125rem; }
+.next-session-heading h2 { font-size: 1.125rem; }
 .next-session-heading h2[tabindex="-1"]:focus { outline: none; }
 .next-session-heading {
   display: flex;
@@ -15,6 +15,20 @@
 }
 .next-session-heading .compact-row-icon { background: var(--blue-soft); color: var(--accent); }
 .next-session-editor { display: grid; gap: var(--space-4); padding: var(--space-4); }
+
+.next-session-completion-sheet[open] { grid-template-rows: auto minmax(0, 1fr); }
+.next-session-completion-sheet > .next-session-heading { padding-block-end: var(--space-3); border-bottom: 1px solid var(--border); }
+.next-session-completion-sheet > .next-session-editor {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
+}
+.next-session-wheel-editor > .field > input { border-radius: .75rem; }
+.next-session-wheel-picker .booking-duration-presets .button { flex: 1 0 auto; }
+.next-session-custom-sheet { --booking-gutter: max(var(--space-5), env(safe-area-inset-left), env(safe-area-inset-right)); }
+.next-session-custom-footer { display: grid; gap: var(--space-2); text-align: center; }
+.next-session-custom-footer p { color: var(--muted-strong); font-size: var(--text-sm); }
+.next-session-custom-footer strong { color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .next-session-duration { margin: 0; padding: 0; min-width: 0; border: 0; }
 .next-session-duration legend {
