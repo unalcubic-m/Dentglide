@@ -129,7 +129,7 @@ function Mockup() {
       finishRoute(labFromFollowUps ? followUpsRoute : '/today');
     }} />;
   else if (screen === '/work' && params.get('view') === 'responses') body = <WorkFollowUps records={records} today={today} result={closed} />;
-  else if (screen === '/work') body = <Work records={records} today={today} save={async change => { await repository.update(change); }} native view={params.get('view')} />;
+  else if (screen === '/work') body = <Work records={records} today={today} save={async change => { await repository.update(change); }} view={params.get('view')} />;
   else if (screen === '/data') body = <Settings notification={notification} buffer={buffer} />;
   else if (screen === notificationsRoute) body = <Notifications notification={notification} records={records} />;
   else if (screen === bufferRoute) body = <CalendarBuffer buffer={buffer} />;

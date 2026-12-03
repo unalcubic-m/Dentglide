@@ -1,22 +1,26 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { t } from './i18n';
 import App from './App';
+import { bookingAlgorithmSettingsTitle } from './screens/BookingAlgorithmSettings';
 import LanguageSelect from './components/LanguageSelect';
 import { ButtonLink, PageHeader, RecordForm } from './components/ui';
 import { phoneSnapshotKey, PreviewRepository } from './storage/repository';
 
 const fictionalRepository = new PreviewRepository();
-const phoneRepository = new PreviewRepository(sessionStorage, phoneSnapshotKey);
-
-export default function Preview() {
-  const [usingPhoneSnapshot, setUsingPhoneSnapshot] = useState(() => sessionStorage.getItem(phoneSnapshotKey) !== null);
+export default function Preview({ snapshotKey = phoneSnapshotKey, appointmentPlanning = false }: {
+  snapshotKey?: string; appointmentPlanning?: boolean;
+} = {}) {
+  const phoneRepository = useMemo(() => new PreviewRepository(sessionStorage, snapshotKey), [snapshotKey]);
+  const [usingPhoneSnapshot, setUsingPhoneSnapshot] = useState(() => sessionStorage.getItem(snapshotKey) !== null);
   const repository = usingPhoneSnapshot ? phoneRepository : fictionalRepository;
-  return <App key={String(usingPhoneSnapshot)} repository={repository} previewStatus={usingPhoneSnapshot ? 'Phone snapshot' : undefined} dataPanel={({ refresh }) => <>
-    <PageHeader title={t('Preview data')} back="/work" />
+  return <App key={String(usingPhoneSnapshot)} repository={repository} appointmentPlanning={appointmentPlanning} previewStatus={usingPhoneSnapshot ? 'Phone snapshot' : undefined}
+    dataPanel={({ refresh }) => <>
+    <PageHeader title={t(appointmentPlanning ? 'Settings' : 'Preview data')} back="/work" />
     <div className="setup-panel"><LanguageSelect /></div>
     <ButtonLink to="/data/notifications" secondary>{t('Notifications')}</ButtonLink>
     <ButtonLink to="/data/event-buffer" secondary>{t('Calendar event buffer')}</ButtonLink>
     <ButtonLink to="/data/durations" secondary>{t('Appointment durations')}</ButtonLink>
+    {appointmentPlanning && <ButtonLink to="/data/appointment-algorithm" secondary>{bookingAlgorithmSettingsTitle()}</ButtonLink>}
     <ButtonLink to="/data/availability" secondary>{t('Availability alerts')}</ButtonLink>
     {usingPhoneSnapshot
       ? <RecordForm submit={t('Discard phone snapshot')} onSave={async () => {

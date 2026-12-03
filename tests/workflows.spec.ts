@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Records } from '../src/domain/model';
 import { fictionalRecords } from '../src/storage/fixtures';
+import { balancedDraftBookingRoute } from '../src/domain/draft-booking';
 import { chooseBookingPatient, chooseBookingStart, dismissBookingOffer, expectBookingTime, openTimePicker } from './booking';
 import { jumpToCalendarDate } from './calendar';
 
@@ -475,6 +476,124 @@ test('customizing the default duration affects new bookings and Calendar opens O
   await editTime.getByText('Choose date and time', { exact: true }).click();
   await expect(editTime.getByLabel('Start time')).toHaveValue('09:00');
   await expect(editTime.getByLabel('End time')).toHaveValue('09:45');
+});
+
+test('a short opening keeps the 90-minute estimate until a shorter time is chosen', async ({ page }) => {
+  const records = fictionalRecords(new Date('2026-11-23T08:00:00+03:00'));
+  records.patients.push({ ...records.patients[0], id: 'demo-assigned', status: 'Assigned' });
+  await page.addInitScript(data => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data)), records);
+
+  await page.goto('/#/today');
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible({ timeout: 10_000 });
+  await page.goto('/#/appointments/new?from=today&date=2026-11-24&start=09:00&end=10:00&patient=demo-assigned');
+  await expect(page.getByRole('button', { name: '90 min', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/This opening is too short for a 90 min visit/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Book visit' })).toBeDisabled();
+
+  await page.getByRole('button', { name: '60 min', exact: true }).click();
+  await expectBookingTime(page, '2026-11-24', '09:00–10:00');
+
+  await page.goto('/#/appointments/new?from=calendar&date=2026-11-24&start=09:00&end=09:45&patient=demo-assigned');
+  await expectBookingTime(page, '2026-11-24', '09:00–09:45');
+});
+
+test('balanced draft slots prefill the patient and entire session and preserve blocker checks', async ({ page }) => {
+  const records = fictionalRecords(new Date('2026-11-23T08:00:00+03:00'));
+  records.waits[0] = { ...records.waits[0], type: 'Laboratory return', title: 'Laboratory framework' };
+  await page.addInitScript(data => {
+    if (!localStorage.getItem('akisync-fictional-preview-v1')) localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data));
+  }, records);
+  const patientId = records.waits[0].patientId;
+  const slot = { date: '2026-11-24', start: '13:00', end: '17:00' };
+  for (const from of ['calendar', 'planning'] as const) {
+    await page.goto('/#' + balancedDraftBookingRoute(patientId, slot, from));
+    await expect(page.getByRole('heading', { name: 'New appointment' })).toBeVisible({ timeout: 15_000 });
+    await expectBookingTime(page, slot.date, `${slot.start}–${slot.end}`);
+    await expect(page.getByRole('button', { name: 'Patient JONAH LAKE' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back' })).toHaveAttribute('href', from === 'calendar' ? '#/calendar?date=' + slot.date : '#/planning');
+    await expect(page.getByText('Booking is blocked by: Laboratory framework.')).toBeVisible();
+  }
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!).appointments.length)).toBe(records.appointments.length);
+  await page.getByLabel('Blocking waits exception reason').fill('Confirmed with the laboratory');
+  await page.getByRole('button', { name: 'Book visit' }).click();
+  await expect(page).toHaveURL(/#\/appointments\/(?!new)[^?]+\?from=planning$/);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!).appointments);
+  expect(saved).toContainEqual(expect.objectContaining({ patientId, ...slot, kind: 'Visit', status: 'Scheduled' }));
+});
+
+test('Planning uses treatment start dates only after every ranked active patient is confirmed', async ({ page }) => {
+  test.setTimeout(90_000);
+  const data = fictionalRecords(new Date('2026-11-23T08:00:00+03:00'));
+  data.patients.push({ ...data.patients[3], id: 'second-ranked', name: 'SECOND PATIENT' });
+  data.treatments.push({ ...data.treatments[0], id: 'recorded-start', patientId: 'demo-ada', startedOn: '2026-10-01' });
+  await page.addInitScript(records => {
+    if (!localStorage.getItem('akisync-fictional-preview-v1')) localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(records));
+  }, data);
+  await page.goto('/#/planning');
+  await expect(page.getByRole('heading', { name: 'Planning', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('2 ranking factors in use')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Treatment start dates awaiting confirmation: 2')).toBeVisible();
+  await page.getByRole('link', { name: 'Complete missing dates' }).click();
+  const ada = page.getByRole('listitem', { name: 'ADA KESTREL' });
+  const second = page.getByRole('listitem', { name: 'SECOND PATIENT' });
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+  await expect(ada.getByLabel('Current treatment start date')).toHaveValue('2026-10-01');
+  await expect(ada.getByText('Date from treatment record · Awaiting confirmation')).toBeVisible();
+  await ada.getByRole('button', { name: 'Confirm and save' }).click();
+  await expect(second.getByLabel('Current treatment start date')).toBeFocused();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await expect(page.getByText('Treatment start dates awaiting confirmation: 1')).toBeVisible();
+  await expect(page.getByText('2 ranking factors in use')).toBeVisible();
+  await page.getByRole('link', { name: 'Complete missing dates' }).click();
+  await second.getByLabel('Current treatment start date').fill('2026-09-04');
+  await second.getByRole('button', { name: 'Confirm and save' }).click();
+  await expect(page.getByText('All dates confirmed. The draft now uses 3 ranking factors.')).toBeVisible();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await page.reload();
+  await expect(page.getByText('3 ranking factors in use')).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('link', { name: 'Review treatment start dates' }).click();
+  await page.getByText('Confirmed dates (2)', { exact: true }).click();
+  await expect(second.getByLabel('Current treatment start date')).toHaveValue('2026-09-04');
+  await second.getByRole('button', { name: 'Remove confirmation' }).click();
+  await expect(second.getByLabel('Current treatment start date')).toHaveValue('');
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await expect(page.getByText('2 ranking factors in use')).toBeVisible();
+  await expect(page.getByText('Treatment start dates awaiting confirmation: 1')).toBeVisible();
+});
+
+test('a large active queue opens its provisional slots from Planning and Calendar', async ({ page }) => {
+  const records = fictionalRecords(new Date('2026-11-23T08:00:00+03:00'));
+  const patients = Array.from({ length: 12 }, (_, i) => ({ ...records.patients[4], id: `draft-${i}`, name: `DRAFT PATIENT ${i}` }));
+  const data = { ...records, patients, appointments: [], notes: [], treatments: [], alerts: [],
+    waits: patients.map(patient => ({ ...records.waits[0], id: `lab-${patient.id}`, patientId: patient.id,
+      type: 'Laboratory return' as const, title: 'Awaiting laboratory return' })),
+  };
+  await page.addInitScript(fixture => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(fixture)), data);
+  await page.goto('/#/planning');
+  const planningSlots = page.getByRole('link', { name: /^Open suggested appointment for DRAFT PATIENT / });
+  await expect(planningSlots).toHaveCount(patients.length, { timeout: 30_000 });
+  const planningLink = planningSlots.first();
+  const params = new URLSearchParams((await planningLink.getAttribute('href'))!.split('?')[1]);
+  const patient = patients.find(item => item.id === params.get('patient'))!;
+  const day = params.get('date')!;
+  const time = params.get('start') + '–' + params.get('end');
+  expect(day > '2026-11-24').toBe(true);
+  expect(params.get('from')).toBe('planning');
+  await expect(planningLink).toContainText(time);
+  await planningLink.click();
+  await expectBookingTime(page, day, time);
+  await expect(page.getByRole('button', { name: 'Patient ' + patient.name, exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Calendar', exact: true }).click();
+  await jumpToCalendarDate(page, day);
+  const calendarLink = page.getByRole('link', { name: `${patient.name} · ${time}`, exact: false }).and(page.locator('a[href*="draft=balanced"]')).first();
+  await expect(calendarLink).toBeVisible({ timeout: 30_000 });
+  await expect(calendarLink).toHaveAttribute('href', '#' + balancedDraftBookingRoute(patient.id, { date: day, start: params.get('start')!, end: params.get('end')! }, 'calendar'));
+  await calendarLink.click();
+  await expectBookingTime(page, day, time);
+  await expect(page.getByRole('button', { name: 'Patient ' + patient.name, exact: true })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!).appointments)).toEqual([]);
 });
 
 test('book from a Today opening on its selected date with a suggested patient', async ({ page }) => {

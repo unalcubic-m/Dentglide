@@ -10,7 +10,9 @@ export type CalendarEntry = {
   shortTitle: string;
   start: number;
   end: number;
-  tone: 'visit' | 'alert' | 'blocked' | 'busy' | 'inactive';
+  tone: 'visit' | 'alert' | 'blocked' | 'busy' | 'inactive' | 'draft';
+  draftKind?: 'ready' | 'reserved' | 'first';
+  draftLabel?: string;
   warnings?: string[];
   href?: string;
   appointment?: Appointment;
@@ -52,23 +54,25 @@ export function CalendarTimeline({ range, days, selected, start, end, compact, d
             '--event-left': `${lane / lanes * 100}%`,
             '--event-width': `${100 / lanes}%`,
           } as CSSProperties;
-          const label = [entry.title, time, ...(entry.warnings ?? [])].join(' · ');
+          const label = [entry.title, time, entry.draftLabel, ...(entry.warnings ?? [])].filter(Boolean).join(' · ');
           const className = 'calendar-timed-entry ' + entry.tone;
-          const content = <><strong>{compact ? entry.shortTitle : entry.title}</strong>{daily && <small>{time}</small>}</>;
+          const content = <><strong>{compact ? entry.shortTitle : entry.title}</strong>
+            {entry.draftLabel && <small>{compact ? t('Draft') : entry.draftLabel}</small>}
+            {daily && <small>{time}</small>}</>;
           const appointment = entry.appointment;
           return appointment
             ? <button key={entry.id} className={className} type="button" style={style} aria-label={label}
               aria-pressed={selectedId === appointment.id} onClick={event => onSelect(appointment, event.currentTarget)}>{content}</button>
-            : <a key={entry.id} className={className} href={entry.href} style={style} aria-label={label}>{content}</a>;
+            : <a key={entry.id} className={className} data-kind={entry.draftKind} href={entry.href} style={style} aria-label={label}>{content}</a>;
         })}
       </div>
     </div>)}
   </div>;
 }
 
-export function CalendarMonth({ month, selected, dayHref, includes, count, onChoose }: {
+export function CalendarMonth({ month, selected, dayHref, includes, count, draftCount, onChoose }: {
   month: string; selected: string; dayHref: (date: string) => string;
-  includes?: (date: string) => boolean; count?: (date: string) => number; onChoose?: (date: string) => void;
+  includes?: (date: string) => boolean; count?: (date: string) => number; draftCount?: (date: string) => number; onChoose?: (date: string) => void;
 }) {
   const days = monthDates(month);
   return <div className="calendar-month-grid">
@@ -78,12 +82,15 @@ export function CalendarMonth({ month, selected, dayHref, includes, count, onCho
     {days.map(date => {
       if (includes && !includes(date)) return <span className="calendar-month-empty" key={date} aria-hidden />;
       const total = count?.(date) ?? 0;
+      const drafts = draftCount?.(date) ?? 0;
+      const bookedLabel = total ? t('{date}, {count} scheduled', { date: titleDate(date), count: total }) : titleDate(date);
       return <a className={date.slice(0, 7) === month.slice(0, 7) ? 'calendar-month-day' : 'calendar-month-day other-month'}
         key={date} href={dayHref(date)} aria-current={date === selected ? 'date' : undefined}
         onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onChoose?.(date); }}
-        aria-label={total ? t('{date}, {count} scheduled', { date: titleDate(date), count: total }) : titleDate(date)}>
+        aria-label={drafts ? bookedLabel + ' · ' + t('{count} draft slots', { count: drafts }) : bookedLabel}>
         <strong>{parseDate(date).getDate()}</strong>
         {total > 0 && <small>{total}</small>}
+        {drafts > 0 && <small className="calendar-month-drafts">{t('Draft')} · {drafts}</small>}
       </a>;
     })}
   </div>;

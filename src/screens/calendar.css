@@ -77,6 +77,18 @@
 .calendar-timed-entry.blocked, .calendar-timed-entry.inactive { background: var(--surface-recessed); border-inline-start-color: var(--muted); }
 .calendar-timed-entry.inactive { color: var(--muted); text-decoration: line-through; }
 .calendar-timed-entry.busy { background: var(--amber-soft); border-inline-start-color: var(--amber); }
+.calendar-timed-entry.draft {
+  display: grid; align-content: center; align-items: start; justify-content: stretch; gap: 1px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface)); border-inline-start-color: var(--accent);
+}
+.calendar-timed-entry.draft[data-kind="reserved"] {
+  background: color-mix(in srgb, var(--amber) 8%, var(--surface)); border-inline-start-color: var(--amber);
+}
+.calendar-timed-entry.draft[data-kind="first"] {
+  background: color-mix(in srgb, var(--green) 7%, var(--surface)); border-inline-start-color: var(--green);
+}
+.calendar-timed-entry.draft small { overflow: hidden; text-overflow: ellipsis; }
+.calendar-month-day .calendar-month-drafts { color: var(--muted-strong); white-space: normal; text-align: center; }
 .calendar-timed-entry[aria-pressed="true"] { box-shadow: inset 0 0 0 1px currentColor; }
 .calendar-timed-entry:focus-visible { z-index: 1; outline-offset: 0; }
 

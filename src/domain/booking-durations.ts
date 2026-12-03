@@ -3,6 +3,7 @@ import { maxAppointmentDuration, type Records, type Slot } from './model';
 
 export type BookingDurations = NonNullable<Records['bookingDurations']>;
 export const bookingMinuteStep = 5;
+export const defaultClosureMinutes = 30;
 export const maximumCustomBookingDuration = maxAppointmentDuration - maxAppointmentDuration % bookingMinuteStep;
 
 export function getBookingDurations(records: Records): BookingDurations {

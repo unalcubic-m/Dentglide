@@ -3,6 +3,7 @@ import { CalendarBlank, CalendarSlashIcon, CaretDown, CaretLeft, CaretRight, Clo
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarAccessMessage, useCalendarRead, useDeviceEventIgnore, type CalendarDateRange, type DeviceCalendarAccess } from '../components/DeviceCalendarAccess';
 import { breaksForDate, hoursForDate } from '../domain/availability';
+import { defaultClosureMinutes, getBookingDurations } from '../domain/booking-durations';
 import { calendarDateFilter, calendarDateRun, calendarViews, monthDates, shiftMonth, weekDates, type CalendarView } from '../domain/calendar-view';
 import { addDays, formatDate, minutes, titleDate } from '../domain/dates';
 import { calendarEventLabel, calendarEventsOn } from '../domain/device-calendar';
@@ -12,6 +13,10 @@ import { activeAlerts, agenda } from '../domain/workflows';
 import { AlertBadge, Empty, Field, More, NewVisitLink, PageHeader, path, Pill, Section } from '../components/ui';
 import { CalendarMonth, CalendarTimeline, type CalendarEntry } from './CalendarViews';
 import { CalendarGestureArea } from './CalendarGestureArea';
+import type { BalancedDraftState } from '../components/useBalancedDraft';
+import { balancedDraftBookingRoute } from '../domain/draft-booking';
+import type { PlanEntry } from '../domain/draft-plan';
+import { draftKind, draftLabel, DraftStatus, SuggestedVisitLink } from './BalancedDraft';
 import { breakSettingsLink } from './ScheduleSettings';
 import { openRoute } from '../navigation';
 import './calendar.css';
@@ -41,9 +46,9 @@ function monthTitle(date: string) {
   return formatDate(date, { month: 'long', year: 'numeric' });
 }
 
-export default function Calendar({ records, today, selected, rangeStart, calendarAccess, eventId, back, conflicts }: {
+export default function Calendar({ records, today, selected, rangeStart, calendarAccess, eventId, back, conflicts, draft, useDurationDefaults }: {
   records: Records; today: string; selected: string; rangeStart?: string; calendarAccess: DeviceCalendarAccess;
-  eventId?: string; back?: string; conflicts: ScheduleConflict[];
+  eventId?: string; back?: string; conflicts: ScheduleConflict[]; draft: BalancedDraftState; useDurationDefaults?: boolean;
 }) {
   const [view, setView] = useState<CalendarView>(() => {
     const saved = readCalendarPreference(viewPreference);
@@ -142,6 +147,19 @@ export default function Calendar({ records, today, selected, rangeStart, calenda
   }
 
   const patientNames = new Map(records.patients.map(patient => [patient.id, patient.name]));
+  const draftsByDate = useMemo(() => {
+    const byDate = new Map<string, PlanEntry[]>();
+    for (const entry of draft.plan?.entries ?? []) {
+      if (!entry.suggestion) continue;
+      const date = entry.suggestion.date;
+      const items = byDate.get(date) ?? [];
+      items.push(entry);
+      byDate.set(date, items);
+    }
+    for (const items of byDate.values()) items.sort((a, b) => a.suggestion!.start.localeCompare(b.suggestion!.start));
+    return byDate;
+  }, [draft.plan]);
+  const selectedDrafts = draftsByDate.get(activeDate);
   const conflictWarnings = new Map<string, Set<string>>();
   for (const conflict of conflicts) {
     const label = t(conflict.kind === 'device' ? 'Calendar conflict' : conflict.overlap.kind === 'break' ? 'Break conflict' : 'Scheduling conflict');
@@ -164,6 +182,15 @@ export default function Calendar({ records, today, selected, rangeStart, calenda
       return { id: item.id, title, shortTitle: title.split(/\s+/).slice(0, 2).map(word => [...word][0]).join(''),
         start: minutes(item.start), end: minutes(item.end), tone, warnings: labels, appointment: item };
     });
+    for (const entry of draftsByDate.get(date) ?? []) {
+      const slot = entry.suggestion!;
+      const title = entry.patient.name;
+      entries.push({ id: 'draft-' + entry.patient.id, title,
+        shortTitle: title.split(/\s+/).slice(0, 2).map(word => [...word][0]).join(''),
+        start: minutes(slot.start), end: minutes(slot.end), tone: 'draft',
+        draftKind: draftKind(entry), draftLabel: draftLabel(entry),
+        href: path(balancedDraftBookingRoute(entry.patient.id, slot, 'calendar')) });
+    }
     for (const entry of breaks) {
       entries.push({ id: 'break-' + entry.rule.id + entry.source, title: entry.rule.title, shortTitle: t('Break'),
         start: minutes(entry.start), end: minutes(entry.end), tone: 'blocked', href: path(breakSettingsLink(entry.rule, entry.source)) });
@@ -286,6 +313,7 @@ export default function Calendar({ records, today, selected, rangeStart, calenda
     <div className="calendar-range calendar-toolbar">
       <strong aria-live="polite">{rangeTitle}</strong><More to={'/availability?date=' + activeDate}>{t('Availability')}</More>
     </div>
+    <DraftStatus draft={draft} />
     {appointment?.appointment && <section className="panel calendar-appointment-preview" aria-label={t('Appointment details')}>
       <div className="calendar-toolbar"><strong>{appointment.title}</strong>
         <button className="text-button" type="button" onClick={() => {
@@ -301,10 +329,13 @@ export default function Calendar({ records, today, selected, rangeStart, calenda
       </div>
       <More to={`/appointments/${appointment.appointment.id}?from=calendar`}>{t('Open appointment')}</More>
     </section>}
-    <CalendarGestureArea previous={previous} next={next} onPage={pageByGesture} days={timelineDays} clockStart={clockStart} clockEnd={clockEnd}>
+    <CalendarGestureArea previous={previous} next={next} onPage={pageByGesture} days={timelineDays} clockStart={clockStart} clockEnd={clockEnd}
+      bookingDuration={getBookingDurations(records).defaultMinutes}
+      closureDuration={useDurationDefaults ? records.bookingDurations?.closureMinutes ?? defaultClosureMinutes : undefined}>
       {range => <>
         {view === 'month' ? <div className="panel calendar-month-panel">
           <CalendarMonth month={selected} selected={selected} dayHref={dayHref} includes={filter.includes} onChoose={() => changeView('day')}
+            draftCount={date => draftsByDate.get(date)?.length ?? 0}
             count={date => records.appointments.filter(item => item.date === date && item.kind === 'Visit' && item.status === 'Scheduled').length} />
         </div> : timelineDays.length ? <CalendarTimeline range={range} days={timelineDays} selected={activeDate} start={clockStart} end={clockEnd}
           compact={view === 'week'} daily={view === 'day'} selectedId={appointmentId}
@@ -315,6 +346,11 @@ export default function Calendar({ records, today, selected, rangeStart, calenda
           }} /> : <div className="panel"><Empty>{t(view === 'week' ? 'No working days or patient appointments this week.' : 'No upcoming working days or patient appointments.')}</Empty></div>}
       </>}
     </CalendarGestureArea>
+    {selectedDrafts && <Section title={formatDate(activeDate) + ' · ' + t('Balanced draft')}>
+      <ul className="draft-day-slots">{selectedDrafts.map(entry => <li key={entry.patient.id}>
+        <SuggestedVisitLink entry={entry} from="calendar" />
+      </li>)}</ul>
+    </Section>}
     {hoursOverride && <a className="small-row panel calendar-day-setting" href={path('/availability?hours=' + activeDate)}>
       <Clock aria-hidden /><span><strong>{t('Working hours for this date')}</strong><small>{hoursOverride.windows.map(window => `${window.start}–${window.end}`).join(', ') || t('Unavailable')}</small></span><CaretRight aria-hidden />
     </a>}

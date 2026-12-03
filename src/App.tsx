@@ -1,7 +1,8 @@
 import { errorMessage, t, type Message } from './i18n';
 import { CalendarBlank, CheckCircle, ClipboardText, ListChecks, Pulse, ShieldCheck, SquaresFour, UsersThree, X } from '@phosphor-icons/react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useDeviceCalendarAccess } from './components/DeviceCalendarAccess';
+import { CalendarAccessMessage, useDeviceCalendarAccess } from './components/DeviceCalendarAccess';
+import { useBalancedDraft } from './components/useBalancedDraft';
 import { GoogleCalendarPublishing, useGoogleCalendarPublishing } from './components/GoogleCalendarPublishing';
 import { ButtonLink, Empty, PageHeader, path } from './components/ui';
 import { getBookingDurations } from './domain/booking-durations';
@@ -11,7 +12,7 @@ import { labFollowUpsRoute, labResultMessage, labRoute } from './domain/daily-la
 import { labReturnsRoute, labReturnsView } from './domain/lab-returns';
 import { z } from 'zod';
 import { slotSchema, type Patient, type RecordChange, type Records, type Visit } from './domain/model';
-import { canEditNextSession, missingNextSessionsRoute, missingNextSessionsView, patientNextSession, savePatientNextSession } from './domain/next-sessions';
+import { canEditNextSession, missingNextSessionsRoute, missingNextSessionsView, patientDefaultMinutes, patientNextSession, savePatientNextSession } from './domain/next-sessions';
 import { assignedPatientsRoute, assignedPatientsView } from './domain/patient-management';
 import { conflictAppointmentIds, pruneScheduleOverlapIgnores, scheduleConflicts } from './domain/schedule-conflicts';
 import { canRecordNextSession, deleteAppointment, newlyBookablePatients, outstandingVisits, saveNextSession, saveVisitOutcome, upcomingVisits } from './domain/workflows';
@@ -19,6 +20,10 @@ import { BookingOffer } from './components/BookingOffer';
 import { AppointmentDetail, AppointmentForm } from './screens/Appointment';
 import { AssignedPatientQueue, AssignmentSummary } from './screens/AssignedPatients';
 import AppointmentDurations from './screens/AppointmentDurations';
+import BookingAlgorithmSettings from './screens/BookingAlgorithmSettings';
+import SessionDurationSettings from './screens/SessionDurationSettings';
+import { PlannedAppointmentForm } from './screens/PlannedAppointmentForm';
+import { summarizeOpenings } from './domain/opening-patients';
 import AvailabilitySettings, { CalendarBufferSettings, NotificationSettings } from './screens/AvailabilitySettings';
 import DailyLabCheck from './screens/DailyLabCheck';
 import AppointmentOutcomes, { outcomeReturnRoutes } from './screens/AppointmentOutcomes';
@@ -28,6 +33,7 @@ import { CalendarConflictBanner, CalendarConflicts, useUpcomingCalendarEvents } 
 import IgnoredEvents from './screens/IgnoredCalendarEvents';
 import DeletePatient from './screens/DeletePatient';
 import { Attention, Availability, Planning } from './screens/Operations';
+import { DraftTreatmentDates, draftTreatmentDatesView } from './screens/DraftTreatmentDates';
 import PatientDetail from './screens/PatientDetail';
 import { AlertForm, MemoryForm, NoteForm, PatientForm, TreatmentForm, WaitForm } from './screens/PatientForms';
 import Patients from './screens/Patients';
@@ -57,8 +63,9 @@ export function Brand() {
   return <span className="brand"><span className="brand-icon"><Pulse size={23} aria-hidden /></span><span>AkiSync <span>Go</span></span></span>;
 }
 
-export default function App({ repository, native = false, previewStatus = 'Fictional preview', dataPanel }: {
-  repository: Repository; native?: boolean; previewStatus?: Message; dataPanel: (actions: {
+export default function App({ repository, native = false, previewStatus = 'Fictional preview', dataPanel, appointmentPlanning = native }: {
+  repository: Repository; native?: boolean; previewStatus?: Message; appointmentPlanning?: boolean; dataPanel: (actions: {
+    page?: string;
     refresh: () => Promise<void>; save: (change: RecordChange) => Promise<void>;
     restoreRecords: (records: Records) => Promise<void>;
     records: Records; today: string; calendarPublishing?: ReactNode;
@@ -86,6 +93,15 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
   const [now, setNow] = useState(() => new Date());
   const today = localDate(now);
   const calendarAccess = useDeviceCalendarAccess(native && !!records);
+  const showPlanningDraft = section === 'planning' && !params.get('view');
+  const isNewVisit = section === 'appointments' && id === 'new' && params.get('kind') !== 'block';
+  const settingsLabel = appointmentPlanning ? 'Settings' : 'Preview data';
+  const algorithm = records?.bookingAlgorithm ?? 'balanced';
+  const editProfileStep = appointmentPlanning;
+  const useDurationDefaults = appointmentPlanning;
+  const DurationSettings = appointmentPlanning ? SessionDurationSettings : AppointmentDurations;
+  const balancedDraft = useBalancedDraft(records, now, calendarAccess,
+    section === 'calendar' || showPlanningDraft || (isNewVisit && appointmentPlanning && algorithm === 'balanced'), undefined, useDurationDefaults);
   const publishing = useGoogleCalendarPublishing(native, records, today, calendarAccess);
   const upcoming = useMemo(() => records ? upcomingVisits(records, today, now) : [], [records, today, now]);
   const outstanding = useMemo(() => records ? outstandingVisits(records, now) : [], [records, now]);
@@ -173,7 +189,8 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
     const fromBookingWarning = from === 'today' && (params.get('booking-warning') === '1' || params.get('lab-warning') === '1');
     const originQuery = from ? '?from=' + encodeURIComponent(from) + (fromBookingWarning ? '&booking-warning=1' : '') : '';
     switch (section) {
-      case 'today': return <Today records={records} today={today} now={now} outstanding={outstanding} calendarAccess={calendarAccess} save={save} />;
+      case 'today': return <Today records={records} today={today} now={now} outstanding={outstanding} calendarAccess={calendarAccess}
+        summarizeOpenings={appointmentPlanning ? summarizeOpenings : undefined} save={save} />;
       case 'daily-lab': {
         const back = from === 'responses' ? labFollowUpsRoute : '/today';
         return <DailyLabCheck key={today} records={records} today={today} now={now} back={back}
@@ -184,7 +201,8 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
             if (readRoute() === route) returnToPreviousRoute(back);
           }} />;
       }
-      case 'calendar': return <Calendar records={records} today={today} selected={validDate ?? today} calendarAccess={calendarAccess} conflicts={currentConflicts}
+      case 'calendar': return <Calendar records={records} draft={balancedDraft} today={today} selected={validDate ?? today} calendarAccess={calendarAccess} conflicts={currentConflicts}
+        useDurationDefaults={useDurationDefaults}
         rangeStart={isoDate.safeParse(params.get('range')).data}
         eventId={params.get('event') ?? undefined} back={from === 'calendar-conflicts' ? '/calendar-conflicts' : undefined} />;
       case 'calendar-conflicts': return <CalendarConflicts records={records} conflicts={conflicts} result={deviceEvents} access={calendarAccess} save={save}
@@ -202,7 +220,7 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
           if (fromAssigned && patient.status === 'Assigned' && params.get('view') !== 'profile') return <AssignmentSummary patient={patient} />;
           const back = fromAssigned ? patient.status === 'Assigned' ? '/patients/' + patient.id + originQuery : assignedPatientsRoute
             : from === labReturnsView ? labReturnsRoute : undefined;
-          return <PatientDetail records={records} upcoming={upcoming} outstanding={outstanding} focusedNote={focusedNote}
+          return <PatientDetail records={records} upcoming={upcoming} outstanding={outstanding} focusedNote={focusedNote} editProfileStep={editProfileStep} useDurationDefaults={useDurationDefaults}
             back={back}
             openFollowUps={from === labReturnsView && params.get('view') === 'follow-up'} {...props} />;
         }
@@ -212,14 +230,17 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
         if (sub === 'next-session') {
           const fromChecklist = from === missingNextSessionsView;
           const back = fromChecklist ? missingNextSessionsRoute : '/patients/' + patient.id;
+          const closeEditor = () => editProfileStep && from === 'patient' ? returnToPreviousRoute(back) : finishRoute(back);
           const session = patientNextSession(records, patient);
-          if ((fromChecklist && session.plan) || !canEditNextSession(records, patient, today)) {
+          if ((fromChecklist && session.plan) || !canEditNextSession(records, patient, today, editProfileStep)) {
             return <PageHeader title={t('Page unavailable')} back={back} />;
           }
-          return <NextSessionPage name={patient.name} back={back} session={session} settings={getBookingDurations(records)}
-            onDismiss={() => finishRoute(back)} onSave={async (plan, expected) => {
-              await save(current => savePatientNextSession(current, patient.id, expected, plan, localDate()), { offerBooking: false });
-              if (readRoute() === route) finishRoute(back);
+          return <NextSessionPage key={patient.id} name={patient.name} back={back} session={session} settings={getBookingDurations(records)}
+            patientDefaultDuration={useDurationDefaults ? patientDefaultMinutes(records, patient) : undefined}
+            hasBooking={editProfileStep && upcoming.some(visit => visit.patientId === patient.id)}
+            onDismiss={closeEditor} onSave={async (plan, expected) => {
+              await save(current => savePatientNextSession(current, patient.id, expected, plan, localDate(), editProfileStep), { offerBooking: false });
+              if (readRoute() === route) closeEditor();
             }} />;
         }
         if (sub === 'notes') {
@@ -261,13 +282,21 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
             ? slotSchema.safeParse({ date: validDate, start: params.get('start'), end: params.get('end') }).data
             : undefined;
           const selectedSlot = range && range.start < range.end ? range : undefined;
-          return <AppointmentForm records={records} item={appointment} today={today} now={now} selectedPatient={requestedPatient?.id}
-            selectedDate={validDate} opening={from === 'today' && !block ? selectedSlot : undefined}
-            selectedRange={from === 'calendar' ? selectedSlot : undefined}
-            fromCalendar={from === 'calendar'}
-            block={block} calendarAccess={calendarAccess} back={appointment ? detail : appointmentBack} save={save} />;
+          const fromBalancedDraft = !block && !!selectedSlot && !!requestedPatient && params.get('draft') === 'balanced'
+            && (from === 'planning' || from === 'calendar');
+          const fromOpening = !block && (from === 'today' || (from === 'calendar' && params.get('opening') === '1'));
+          const props = {
+            records, item: appointment, today, now, useDurationDefaults, selectedPatient: requestedPatient?.id, selectedDate: validDate,
+            opening: fromOpening ? selectedSlot : undefined,
+            selectedRange: fromBalancedDraft || (from === 'calendar' && !fromOpening) ? selectedSlot : undefined,
+            fromBalancedDraft, fromCalendar: from === 'calendar', block, calendarAccess, back: appointment ? detail : appointmentBack, save,
+          };
+          return isNewVisit && appointmentPlanning
+            ? <PlannedAppointmentForm {...props} algorithm={algorithm} draft={balancedDraft} />
+            : <AppointmentForm {...props} />;
         }
         if (appointment) return <AppointmentDetail item={appointment} records={records} now={now} back={appointmentBack} save={save}
+          useDurationDefaults={useDurationDefaults}
           saveOutcome={change => save(change, { completingVisit: appointment.kind === 'Visit' ? appointment : undefined })}
           fromBookingWarning={fromBookingWarning}
           outcomePending={outstanding.some(visit => visit.id === appointment.id)}
@@ -298,28 +327,31 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
         }
         break;
       }
-      case 'planning': return params.get('view') === assignedPatientsView ? <AssignedPatientQueue records={records} />
-        : <Planning records={records} today={today} now={now} labOnly={params.get('view') === labReturnsView}
-        missingSessionsActive={params.get('view') === missingNextSessionsView} />;
+      case 'planning': return params.get('view') === draftTreatmentDatesView ? <DraftTreatmentDates records={records} now={now} today={today} save={save} />
+        : params.get('view') === assignedPatientsView ? <AssignedPatientQueue records={records} />
+        : <Planning records={records} draft={balancedDraft} today={today} now={now} labOnly={params.get('view') === labReturnsView}
+        editProfileStep={editProfileStep} missingSessionsActive={params.get('view') === missingNextSessionsView} />;
       case 'attention': return <Attention records={records} today={today} outstanding={outstanding} save={save} />;
       case 'appointment-outcomes': return <AppointmentOutcomes visits={outstanding} records={records} today={today}
         fromAttention={from === 'attention'} />;
       case 'responses':
         if (id === 'new') return <ChooseResponsePatient records={records} from={from === 'work' ? 'work' : 'responses'} />;
-        return <Work records={records} today={today} save={save} native={native} view="responses" />;
+        return <Work records={records} today={today} save={save} settingsLabel={settingsLabel} view="responses" />;
       case 'work':
-      case 'more': return <Work records={records} today={today} save={save} native={native} view={params.get('view')} />;
+      case 'more': return <Work records={records} today={today} save={save} settingsLabel={settingsLabel} view={params.get('view')} />;
       case 'availability': return <Availability records={records} today={today} save={save} selected={validDate} conflicts={currentConflicts}
         editId={params.get('edit') ?? undefined} breakId={params.get('break') ?? undefined}
         hoursDate={isoDate.safeParse(params.get('hours')).data} occurrence={isoDate.safeParse(params.get('occurrence')).data} />;
       case 'data':
-        if (id === 'durations') return <AppointmentDurations records={records} save={save} />;
+        if (id === 'appointment-algorithm' && appointmentPlanning) return <BookingAlgorithmSettings algorithm={algorithm}
+          onChange={choice => save(current => ({ ...current, bookingAlgorithm: choice }), { offerBooking: false })} />;
+        if (id === 'durations') return <DurationSettings records={records} save={save} />;
         if (id === 'notifications') return <NotificationSettings records={records} save={save} native={native} />;
         if (id === 'event-buffer') return <CalendarBufferSettings records={records} save={save} />;
         if (id === 'availability') return <AvailabilitySettings records={records} save={save}
           back={from === 'today' ? '/today' : from === 'notifications' ? '/data/notifications' : '/data'} />;
         return dataPanel({
-          refresh, save, records, today,
+          refresh, save, records, today, page: id,
           restoreRecords: restored => save(() => restored, { restoring: true }),
           calendarPublishing: native ? <GoogleCalendarPublishing publishing={publishing} refreshCalendar={calendarAccess.refresh} /> : undefined,
         });
@@ -360,12 +392,14 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
       {currentConflicts.length > 0 && (section === 'today' || section === 'calendar') &&
         <CalendarConflictBanner count={currentConflicts.length} from={section} />}
       <div key={route}>{renderScreen()}</div>
+      {showPlanningDraft && balancedDraft.calendarNotice && <CalendarAccessMessage result={balancedDraft.calendarNotice} access={calendarAccess} />}
     </div></main>
     <div className={notice ? 'appointment-notice' : 'visually-hidden'} aria-live="polite" aria-atomic="true">
       {notice && <><CheckCircle size={18} weight="fill" aria-hidden /><span>{t(notice.message)}</span>
         <button type="button" aria-label={t('Close')} onClick={() => setNotice(undefined)}><X size={17} aria-hidden /></button></>}
     </div>
     {records && nextSessionVisit && onCompletionScreen && !sub && <NextSessionPrompt onDismiss={dismissNextSession}
+      patientDefaultDuration={useDurationDefaults ? getBookingDurations(records).defaultMinutes : undefined}
       settings={getBookingDurations(records)} onSave={async plan => {
         await save(current => saveNextSession(current, nextSessionVisit, plan, localDate()), { offerBooking: false });
         setNextSessionVisit(undefined);

@@ -1,11 +1,11 @@
 import { lastSeen, t } from '../i18n';
-import { CalendarPlus, CaretRight, Flask, NotePencil, Plus, UsersThree } from '@phosphor-icons/react';
+import { CalendarPlus, CaretDown, CaretRight, ChatCircle, Flask, NotePencil, Plus, UsersThree } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { Empty, Field, More, navigate, PageHeader, path, Pill, RecordForm, Section, value, newId } from '../components/ui';
-import { formatDate } from '../domain/dates';
+import { Empty, Field, More, navigate, PageHeader, path, PatientAssignmentDate, Pill, RecordForm, Section, value, newId } from '../components/ui';
+import { daysBetween, formatDate } from '../domain/dates';
 import { labReturnsRoute } from '../domain/lab-returns';
-import { upsert, type RecordChange, type Records, type Visit } from '../domain/model';
-import { missingNextSessionsRoute, missingNextSessionsView, patientNextSession } from '../domain/next-sessions';
+import { upsert, type Patient, type RecordChange, type Records, type Visit } from '../domain/model';
+import { missingNextSessionsRoute, missingNextSessionsView, missingSessionWaits, patientNextSession, type SessionBlocker } from '../domain/next-sessions';
 import { assignedPatientsRoute } from '../domain/patient-management';
 import type { ScheduleConflict } from '../domain/schedule-conflicts';
 import { openTasks, planningCandidates, responseReviews } from '../domain/workflows';
@@ -15,16 +15,54 @@ import { BreakSettings, DateHours, HoursFields, WeekdayPicker, weekdays } from '
 import { TaskList } from './Tasks';
 import { FollowUpList } from '../components/FollowUpList';
 import { LabReturnList } from './LabReturns';
+import type { BalancedDraftState } from '../components/useBalancedDraft';
+import { DraftGroups, DraftMetrics, DraftStatus, SuggestedVisitLink } from './BalancedDraft';
+import { DraftDateStatus } from './DraftTreatmentDates';
 
 type Save = (change: RecordChange) => Promise<void>;
 
-export function Planning({ records, today, now, labOnly, missingSessionsActive }: {
-  records: Records; today: string; now: Date; labOnly: boolean; missingSessionsActive?: boolean;
+function MissingSessionList({ patients, label, blockers, replyGroup = false }: {
+  patients: Patient[]; label: string; blockers?: Map<string, SessionBlocker[]>; replyGroup?: boolean;
+}) {
+  return <ul className={`compact-list planning-list${replyGroup ? '' : ' panel'}`} aria-label={label}>
+    {patients.map(patient => <li key={patient.id} className="compact-list-row planning-patient-row">
+      <a className="compact-row-link" href={path(`/patients/${patient.id}/next-session?from=${missingNextSessionsView}`)}>
+        <span className="compact-row-content">
+          <strong>{patient.name}</strong>
+          {replyGroup && <small>{t(patient.status)}</small>}
+          {patient.status === 'Assigned' && <small><PatientAssignmentDate assignedOn={patient.assignedOn} /></small>}
+          {blockers?.get(patient.id)?.map(hold => <small key={hold.code}>
+            {t(hold.type)} · {hold.title}
+          </small>)}
+        </span>
+        <CaretRight size={18} className="planning-session-icon" aria-hidden />
+      </a>
+    </li>)}
+  </ul>;
+}
+
+export function Planning({ records, today, now, labOnly, missingSessionsActive, draft, editProfileStep = false }: {
+  records: Records; today: string; now: Date; labOnly: boolean; missingSessionsActive?: boolean; draft?: BalancedDraftState; editProfileStep?: boolean;
 }) {
   const candidates = labOnly ? [] : planningCandidates(records, today);
-  const missingSessions = missingSessionsActive ? candidates.filter(({ patient }) => !patientNextSession(records, patient).plan) : [];
+  const showDraft = draft && !labOnly && !missingSessionsActive;
+  const draftReady = showDraft ? draft.plan?.groups.ready : undefined;
+  const readyRows = draftReady?.map(entry => ({
+    patient: entry.patient, entry, seenOn: entry.lastAppointmentOn,
+    elapsedDays: entry.lastAppointmentOn ? daysBetween(entry.lastAppointmentOn, today) : 0,
+  })) ?? candidates.map(candidate => ({ ...candidate, entry: undefined }));
+  const lacksSession = (patient: Patient) => !patientNextSession(records, patient).plan;
+  const missingActive = missingSessionsActive ? candidates.map(({ patient }) => patient).filter(lacksSession) : [];
+  const waits = missingSessionsActive && editProfileStep ? missingSessionWaits(records, today) : undefined;
   const filterLabel = t('Patients with work returned from lab');
   const missingLabel = t('Patients missing next-session details');
+  const missingGroups = [
+    { label: t('Active · Ready to book'), patients: missingActive },
+    { label: t('Active · Waiting'), patients: waits?.waiting ?? [] },
+    { label: t('Assigned'), patients: waits?.assigned ?? [] },
+  ];
+  const replyLabel = t('Waiting for patient reply');
+  const missingCount = missingGroups.reduce((sum, group) => sum + group.patients.length, waits?.replies.length ?? 0);
   const labFilter = <button className="icon-button planning-lab-filter" type="button" aria-label={filterLabel} title={filterLabel}
     aria-pressed={labOnly} onClick={() => openRoute(labOnly ? '/planning' : labReturnsRoute)}>
     <Flask size={22} weight={labOnly ? 'fill' : 'regular'} aria-hidden />
@@ -34,8 +72,8 @@ export function Planning({ records, today, now, labOnly, missingSessionsActive }
       <div>
         <h1>{t('Planning')}</h1>
         <p role="status">{labOnly ? filterLabel : missingSessionsActive
-          ? t('{count} patients missing next-session details', { count: missingSessions.length })
-          : t('{count} ready to book', { count: candidates.length })}</p>
+          ? t('{count} patients missing next-session details', { count: missingCount })
+          : t('{count} ready to book', { count: readyRows.length })}</p>
       </div>
       {missingSessionsActive === undefined ? labFilter : <div className="planning-filters">
         <button className="icon-button" type="button" aria-label={missingLabel} title={missingLabel}
@@ -51,30 +89,48 @@ export function Planning({ records, today, now, labOnly, missingSessionsActive }
       <Pill tone="blue">{records.patients.filter(patient => patient.status === 'Assigned').length}</Pill>
       <CaretRight size={16} aria-hidden />
     </a>}
-    {missingSessionsActive ? (missingSessions.length ? <ul className="panel compact-list planning-list" aria-label={missingLabel}>
-        {missingSessions.map(({ patient }) => <li key={patient.id} className="compact-list-row planning-patient-row">
-          <a className="compact-row-link" href={path(`/patients/${patient.id}/next-session?from=${missingNextSessionsView}`)}>
-            <span className="compact-row-content"><strong>{patient.name}</strong></span>
-            <CaretRight size={18} className="planning-session-icon" aria-hidden />
+    {showDraft && <>
+      <div className="draft-intro"><h2>{t('Balanced draft')}</h2>
+        <DraftStatus draft={draft} />
+        {draft.plan && <DraftMetrics plan={draft.plan} />}
+        <DraftDateStatus plan={draft.plan} />
+      </div>
+      <h3 className="draft-ready-heading">{t('Ready to book')}</h3>
+    </>}
+    {missingSessionsActive ? (!missingCount ? <div className="panel"><Empty>{t('No patients are missing next-session details.')}</Empty></div>
+      : waits ? <>{missingGroups.filter(group => group.patients.length > 0).map(({ label, patients }) =>
+        <Section key={label} title={label} action={<Pill>{patients.length}</Pill>}>
+          <MissingSessionList patients={patients} label={label} blockers={waits.blockers} />
+        </Section>)}
+        {waits.replies.length > 0 && <details className="panel today-follow-ups">
+          <summary>
+            <span className="compact-row-icon"><ChatCircle size={18} aria-hidden /></span>
+            <strong>{replyLabel}</strong><Pill>{waits.replies.length}</Pill>
+            <CaretDown className="opening-caret" size={16} aria-hidden />
+          </summary>
+          <MissingSessionList patients={waits.replies} label={replyLabel} blockers={waits.blockers} replyGroup />
+        </details>}
+      </>
+      : <MissingSessionList patients={missingActive} label={missingLabel} />)
+      : labOnly ? <LabReturnList records={records} today={today} now={now} /> : readyRows.length > 0 ? <ul className="panel compact-list planning-list" aria-label={t('Ready to book')}>
+      {readyRows.map(({ patient, entry, seenOn, elapsedDays }) => {
+        return <li key={patient.id} className="compact-list-row planning-patient-row">
+          <a className="compact-row-link" href={path('/patients/' + patient.id)}>
+            <span className="compact-row-content">
+              <strong>{patient.name}</strong>
+              {patient.priority !== 'Normal' && <small className="planning-priority">{t(patient.priority)}</small>}
+              {seenOn && <small>{lastSeen(elapsedDays)}</small>}
+              {patient.nextAction && <small>{patient.nextAction}</small>}
+            </span>
           </a>
-        </li>)}
-      </ul> : <div className="panel"><Empty>{t('No patients are missing next-session details.')}</Empty></div>)
-      : labOnly ? <LabReturnList records={records} today={today} now={now} /> : candidates.length > 0 ? <ul className="panel compact-list planning-list" aria-label={t('Ready to book')}>
-      {candidates.map(({ patient, seenOn, elapsedDays }) => <li key={patient.id} className="compact-list-row planning-patient-row">
-        <a className="compact-row-link" href={path('/patients/' + patient.id)}>
-          <span className="compact-row-content">
-            <strong>{patient.name}</strong>
-            {patient.priority !== 'Normal' && <small className="planning-priority">{t(patient.priority)}</small>}
-            {seenOn && <small>{lastSeen(elapsedDays)}</small>}
-            {patient.nextAction && <small>{patient.nextAction}</small>}
-          </span>
-        </a>
-        <a className="planning-book-action" href={path(`/appointments/new?patient=${patient.id}&from=planning`)}
-          aria-label={t('Schedule an appointment for {name}', { name: patient.name })}>
-          <CalendarPlus size={17} aria-hidden /> <span>{t('Schedule visit')}</span>
-        </a>
-      </li>)}
+          {entry?.suggestion ? <SuggestedVisitLink entry={entry} /> : <a className="planning-book-action" href={path(`/appointments/new?patient=${patient.id}&from=planning`)}
+            aria-label={t('Schedule an appointment for {name}', { name: patient.name })}>
+            <CalendarPlus size={17} aria-hidden /> <span>{t('Schedule visit')}</span>
+          </a>}
+        </li>;
+      })}
     </ul> : <div className="panel"><Empty>{t('No patients ready to book.')}</Empty></div>}
+    {showDraft && draft.plan && <DraftGroups plan={draft.plan} />}
   </>;
 }
 

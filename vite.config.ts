@@ -6,6 +6,17 @@ export default defineConfig({
   plugins: [
     react(),
     {
+      name: 'development-preview-entry',
+      apply: 'serve',
+      transformIndexHtml(_html, context) {
+        if (context.path !== '/index.html') return;
+        // Include the preview's startup imports in the document load, like the phone mockups.
+        return [{
+          tag: 'script', attrs: { type: 'module', src: '/src/Preview.tsx' }, injectTo: 'head',
+        }];
+      },
+    },
+    {
       name: 'offline-content-security-policy',
       apply: 'build',
       transformIndexHtml() {

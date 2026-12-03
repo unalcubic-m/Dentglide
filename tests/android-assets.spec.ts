@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { jumpToCalendarDate } from './calendar';
 import { chooseBookingPatient, chooseBookingStart, dismissBookingOffer, expectBookingTime, openTimePicker } from './booking';
 import type { Records, Wait } from '../src/domain/model';
+import { emptyRecords } from '../src/domain/model';
 import { fictionalRecords } from '../src/storage/fixtures';
 
 async function mockAndroidBridge(page: Page) {
@@ -171,6 +172,144 @@ async function mockAndroidBridge(page: Page) {
   });
   return unexpected;
 }
+
+test('Android balanced draft checks device events and buffers before prefilling a large queue offline', async ({ page }) => {
+  const externalRequests = await mockAndroidBridge(page);
+  const records = emptyRecords();
+  const patient = fictionalRecords().patients[0];
+  records.patients = Array.from({ length: 14 }, (_, index) => ({ ...patient, id: `test-${index}`, name: `DRAFT ${index}`,
+    createdOn: '2026-10-01', priority: 'Normal' }));
+  records.workingHours = records.workingHours.map(window => ({ ...window, end: '12:00' }));
+  records.calendarEventBuffer = { enabled: true, minutes: 60 };
+  const event = { id: 'sample:1', eventId: 'sample', title: 'Meeting', calendar: 'Device', allDay: false,
+    begin: Date.parse('2026-11-24T10:30:00+03:00'), end: Date.parse('2026-11-24T12:00:00+03:00') };
+  await page.addInitScript(({ records, event }) => {
+    if (localStorage.getItem('mock-folder')) return;
+    const folder = 'Documents/Draft-test';
+    localStorage.setItem('mock-folder', JSON.stringify(folder));
+    localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(records) }));
+    localStorage.setItem('mock-calendar-events', JSON.stringify([event]));
+    localStorage.setItem('mock-calendar-access', 'true');
+    localStorage.setItem('akisync-language', 'en');
+  }, { records, event });
+  await page.context().setOffline(true);
+  await page.goto('https://localhost/#/planning');
+  const slots = page.locator('a.draft-slot-link');
+  await expect(slots).toHaveCount(14);
+  await expect(page.locator('a.draft-slot-link[href*="date=2026-11-24"]')).toHaveCount(0);
+  await page.evaluate(() => {
+    localStorage.setItem('mock-calendar-events', '[]');
+    window.dispatchEvent(new Event('test-calendar-change'));
+  });
+  const nextDay = page.locator('a.draft-slot-link[href*="date=2026-11-24"]');
+  await expect(nextDay).toHaveCount(2);
+  const slot = nextDay.first();
+  const params = new URLSearchParams((await slot.getAttribute('href'))!.split('?')[1]);
+  await slot.click();
+  await expectBookingTime(page, '2026-11-24', `${params.get('start')}–${params.get('end')}`);
+  await expect(page.getByRole('button', { name: /^Patient / })).toContainText(records.patients.find(p => p.id === params.get('patient'))!.name);
+  expect(externalRequests).toEqual([]);
+});
+
+test('Android plans a blocked session from the missing list and edits a booked patient’s next step independently', async ({ page }) => {
+  const unexpected = await mockAndroidBridge(page);
+  const records = fictionalRecords(new Date('2026-11-23T08:00:00+03:00'));
+  records.tasks = [{ id: 'component', patientId: 'demo-ada', title: 'Request trial component',
+    notes: '', blocks: true, completedOn: null }];
+  records.patients.push({ ...records.patients[0], id: 'intake', name: 'YENİ HASTA', status: 'Assigned' });
+  records.patients[0].initialNextSession = { purpose: 'Review', durationMinutes: 45 };
+  const folder = 'Documents/Steps-test';
+  await page.addInitScript(({ folder, records }) => {
+    if (localStorage.getItem('mock-folder')) return;
+    localStorage.setItem('mock-folder', JSON.stringify(folder));
+    localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(records) }));
+  }, { folder, records });
+  await page.context().setOffline(true);
+  await page.goto('https://localhost/#/planning?view=missing-next-session');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('status')).toHaveText('Sonraki seans bilgisi eksik · 3 hasta');
+  await expect(main.getByRole('list', { name: 'Atanan' })).toContainText('YENİ HASTA');
+  const reply = main.locator('details').filter({ hasText: 'Hasta yanıtı bekleyen' });
+  await expect(reply.locator('summary')).toContainText('1');
+  await expect(reply).not.toHaveAttribute('open', '');
+  const waiting = main.getByRole('list', { name: 'Aktif · Beklemede' });
+  await waiting.getByRole('link', { name: /Görev · Request trial component/ }).click();
+  await main.getByLabel('Seansın amacı').fill('Prova');
+  await main.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  await expect(main.getByRole('status')).toHaveText('Sonraki seans bilgisi eksik · 2 hasta');
+
+  await page.goto('https://localhost/#/patients/demo-mira');
+  const step = main.locator('.patient-profile-next-steps');
+  await step.getByRole('link', { name: /Review · 45 dk.*Düzenle/ }).click();
+  await main.getByLabel('Seansın amacı').fill('Kontrol');
+  await main.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  await expect(step.getByRole('link', { name: /Kontrol · 45 dk.*Düzenle/ })).toBeVisible();
+  const saved: Records = await page.evaluate(folder =>
+    JSON.parse(JSON.parse(localStorage.getItem('mock-sqlite-' + folder)!).records), folder);
+  expect(saved.appointments).toEqual(records.appointments);
+  expect(saved.waits).toEqual(records.waits);
+  expect(saved.tasks).toEqual(records.tasks);
+  expect(saved.patients.find(patient => patient.id === 'demo-ada')?.initialNextSession?.purpose).toBe('Prova');
+  expect(unexpected).toEqual([]);
+});
+
+test('Android booking settings persist and a short opening can use a one-visit override', async ({ page }) => {
+  const unexpected = await mockAndroidBridge(page);
+  const records = emptyRecords();
+  const sample = fictionalRecords().patients[0];
+  records.patients = [
+    { ...sample, id: 'ongoing', name: 'CEDAR', status: 'Active', summary: 'Prefers morning visits.',
+      initialNextSession: { purpose: 'Review', durationMinutes: 120 } },
+    { ...sample, id: 'intake', name: 'ASPEN', status: 'Assigned' },
+  ];
+  records.workingHours = [];
+  records.hoursOverrides = [{ date: '2026-11-24', windows: [{ start: '08:30', end: '09:45' }] }];
+  const folder = 'Documents/Booking-settings-test';
+  await page.addInitScript(({ folder, records }) => {
+    if (localStorage.getItem('mock-folder')) return;
+    localStorage.setItem('akisync-language', 'en');
+    localStorage.setItem('mock-folder', JSON.stringify(folder));
+    localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(records) }));
+    localStorage.setItem('mock-calendar-access', 'true');
+  }, { folder, records });
+  await page.context().setOffline(true);
+  await page.goto('https://localhost/#/data');
+  await page.getByRole('link', { name: 'Appointment algorithm' }).click();
+  await expect(page.getByRole('radio', { name: 'Balanced draft' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Always first' }).check();
+  await expect(page.getByRole('radio', { name: 'Always first' })).toBeChecked();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Always first' })).toBeChecked();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'Appointment durations' }).click();
+  await page.getByLabel('General session duration').fill('100');
+  await page.getByLabel('Use general duration').uncheck();
+  await page.getByLabel('First-visit duration').fill('45');
+  await page.getByRole('button', { name: 'Save durations' }).click();
+  await expect(page.getByText('Appointment durations saved.')).toBeVisible();
+
+  await page.goto('https://localhost/#/today');
+  const openings = page.locator('details.today-openings');
+  await openings.locator('summary').click();
+  await openings.getByRole('link', { name: /08:30–09:45.*1 patient fits/ }).click();
+  const suggestions = page.getByRole('region', { name: 'Suggested patients' });
+  await expect(suggestions).toContainText('ASPEN');
+  await expect(suggestions).toContainText('45 min');
+  await suggestions.getByRole('combobox').selectOption('ongoing');
+  await expect(suggestions).toContainText('120 min');
+  await expect(page.getByText('Prefers morning visits.')).toBeVisible();
+  await page.getByRole('button', { name: 'Use 75 min for this appointment' }).click();
+  await page.getByRole('button', { name: 'Book visit', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Edit appointment', exact: true })).toBeVisible();
+  const saved: Records = await page.evaluate(folder =>
+    JSON.parse(JSON.parse(localStorage.getItem('mock-sqlite-' + folder)!).records), folder);
+  expect(saved.appointments).toContainEqual(expect.objectContaining({
+    patientId: 'ongoing', date: '2026-11-24', start: '08:30', end: '09:45',
+  }));
+  expect(saved.patients[0].initialNextSession?.durationMinutes).toBe(120);
+  expect(saved.bookingDurations).toMatchObject({ defaultMinutes: 100, firstVisitMinutes: 45 });
+  expect(unexpected).toEqual([]);
+});
 
 test('Android notification confirmation goes back to the screen the user was on', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-23T10:00:00+03:00'));
@@ -495,6 +634,10 @@ test('Android assets choose a folder offline, save readable records and switch t
   await expect(page.getByRole('heading', { name: 'Choose a records folder' })).toBeVisible();
   await page.getByRole('button', { name: 'Choose folder' }).click();
   await expect(page.getByText('No visits or blocked time today.')).toBeVisible();
+  // Exercise the same-day gap-preserving policy and its device calendar buffer below.
+  await page.goto('https://localhost/#/data/appointment-algorithm');
+  await page.getByRole('radio', { name: 'Gap-preserving optimum' }).check();
+  await expect(page.getByRole('radio', { name: 'Gap-preserving optimum' })).toBeChecked();
   await page.getByRole('navigation').getByRole('link', { name: 'Patients' }).click();
   await expect(page.getByText('0 patients')).toBeVisible();
   await page.getByRole('link', { name: 'Add patient' }).click();
@@ -616,6 +759,7 @@ test('Android assets choose a folder offline, save readable records and switch t
   await expect(teachersDay.getByText('Ignored', { exact: true })).toBeVisible();
   await jumpToCalendarDate(page, '2026-12-14');
   await expect(teachersDay.getByText('Ignored', { exact: true })).toBeVisible();
+  await navigation.getByRole('link', { name: 'Today', exact: true }).click();
   await page.getByRole('link', { name: 'New appointment' }).click();
   await chooseBookingPatient(page, 'FİCTİONAL FOLDER MEADOW');
   await page.getByLabel('Visit title').fill('Fictional future visit');

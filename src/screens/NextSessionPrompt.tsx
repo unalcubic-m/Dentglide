@@ -13,6 +13,8 @@ import './next-session-form.css';
 type EditorProps = {
   settings: BookingDurations;
   saved?: NextSession;
+  hasBooking?: boolean;
+  patientDefaultDuration?: number;
   onSave: (plan: NextSession) => Promise<void>;
   onDismiss: () => void;
 };
@@ -32,12 +34,15 @@ export default function NextSessionPrompt(props: EditorProps) {
   return <NextSessionEditor {...props} modal />;
 }
 
-function NextSessionEditor({ settings, saved, onSave, onDismiss, modal = false }: EditorProps & { modal?: boolean }) {
+function NextSessionEditor({ settings, saved, hasBooking, patientDefaultDuration, onSave, onDismiss, modal = false }: EditorProps & { modal?: boolean }) {
   const sheet = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const heading = useId();
   const [purpose, setPurpose] = useState(saved?.purpose ?? '');
-  const [duration, setDuration] = useState(saved?.durationMinutes ?? defaultNextSessionDuration);
+  const defaultMinutes = patientDefaultDuration ?? defaultNextSessionDuration;
+  const [usesDefault, setUsesDefault] = useState(patientDefaultDuration !== undefined && (!saved || !!saved.usesDefault));
+  const [fixedMinutes, setFixedMinutes] = useState(saved?.durationMinutes ?? defaultMinutes);
+  const duration = usesDefault ? defaultMinutes : fixedMinutes;
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -70,7 +75,7 @@ function NextSessionEditor({ settings, saved, onSave, onDismiss, modal = false }
     setBusy(true);
     setError('');
     try {
-      await onSave({ purpose: purpose.trim(), durationMinutes: duration });
+      await onSave({ purpose: purpose.trim(), durationMinutes: duration, ...(usesDefault && { usesDefault: true }) });
     } catch (failure) {
       setError(errorMessage(failure, 'Could not save. Try again.'));
     } finally {
@@ -85,12 +90,23 @@ function NextSessionEditor({ settings, saved, onSave, onDismiss, modal = false }
       <h2 id={heading}>{t('Next session')}</h2>
     </header>
     <form ref={form} className="session-plan-editor" onSubmit={save}>
+      {hasBooking && <p className="form-intro">{t('To change the booked time, edit the appointment separately.')}</p>}
       <Field label={t('Session purpose')}>
         <input name="purpose" value={purpose} onChange={event => setPurpose(event.target.value)} required maxLength={255}
           placeholder={t('E.g. framework try-in')} disabled={busy} />
       </Field>
-      <BookingDurationPicker session settings={{ ...settings, defaultMinutes: defaultNextSessionDuration }}
-        duration={duration} disabled={busy} onChange={setDuration} />
+      {patientDefaultDuration !== undefined && <label className="check">
+        <input type="checkbox" checked={usesDefault} disabled={busy} onChange={event => {
+          if (!event.target.checked) setFixedMinutes(defaultMinutes);
+          setUsesDefault(event.target.checked);
+        }} />
+        {t('Use default duration')} · {t('{minutes} min', { minutes: defaultMinutes })}
+      </label>}
+      <BookingDurationPicker session settings={{ ...settings, defaultMinutes }}
+        duration={duration} disabled={busy} onChange={minutes => {
+          setUsesDefault(false);
+          setFixedMinutes(minutes);
+        }} />
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="session-plan-actions">
         <button type="button" className="text-button" disabled={busy} onClick={onDismiss}>{t(saved ? 'Cancel' : 'Skip for now')}</button>

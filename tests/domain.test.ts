@@ -27,6 +27,33 @@ describe('next session after a completed visit', () => {
   const nextSession = { purpose: 'Try-in', durationMinutes: 45 };
   const before = { ...records, appointments: [completed] };
 
+  it('uses the first-visit default only for assigned patients without clinical history', () => {
+    const assigned = { ...records.patients[0], status: 'Assigned' as const };
+    const configured = { ...records, patients: [assigned], bookingDurations: { presets: [105], defaultMinutes: 105, firstVisitMinutes: 50 } };
+    const clinicalNote = { id: 'note', patientId: assigned.id, appointmentId: null, date: today, type: 'Clinical visit' as const, title: '', body: 'Visit', nextPlan: '' };
+    expect(nextSessionEstimate(configured, assigned, true).durationMinutes).toBe(50);
+    expect(nextSessionEstimate({ ...configured, notes: [{ ...clinicalNote, type: 'Phone call' }] }, assigned, true).durationMinutes).toBe(50);
+    expect(nextSessionEstimate({ ...configured, notes: [clinicalNote] }, assigned, true).durationMinutes).toBe(105);
+    expect(nextSessionEstimate({ ...configured, appointments: [completed] }, assigned, true).durationMinutes).toBe(105);
+    expect(nextSessionEstimate(configured, records.patients[0], true).durationMinutes).toBe(105);
+    expect(nextSessionEstimate(configured, assigned).durationMinutes).toBe(90);
+  });
+
+  it('keeps numeric estimates fixed and resolves linked estimates after a settings change', () => {
+    const estimate = { purpose: 'Try-in', durationMinutes: 90 };
+    const saved = saveNextSession(before, completed, estimate, today);
+    const [patient] = saved.patients;
+    const expected = patientNextSession(saved, patient);
+    const linkedPlan = { ...estimate, usesDefault: true };
+    const linked = savePatientNextSession(saved, patient.id, expected, linkedPlan, today, true);
+    const bookingDurations = { presets: [105], defaultMinutes: 105 };
+    expect(nextSessionEstimate({ ...saved, bookingDurations }, patient, true)).toEqual({ ...estimate, source: 'saved' });
+    expect(nextSessionEstimate({ ...linked, bookingDurations }, patient, true)).toMatchObject({ purpose: 'Try-in', durationMinutes: 105, source: 'fallback' });
+    expect(saveNextSession(linked, completed, { ...linkedPlan, durationMinutes: 105 }, today)).toBe(linked);
+    expect(() => saveNextSession(linked, completed, estimate, today)).toThrow('changed');
+    expect(() => savePatientNextSession(linked, patient.id, expected, { ...estimate, purpose: 'Outdated' }, today, true)).toThrow('changed');
+  });
+
   it('uses only the latest completed visit and rejects saving an outdated session editor', () => {
     const [patient] = records.patients;
     const first = savePatientNextSession(records, patient.id, patientNextSession(records, patient), nextSession, today);
@@ -142,8 +169,9 @@ describe('scheduling and planning', () => {
       { date, start: '13:01', end: '16:01', duration: 180 },
     ];
     expect(appointmentOpeningsOn(schedule, date, events)).toEqual(openings);
-    expect(appointmentOpeningsOn({ ...schedule, appointmentDurations: { Easy: 120, Medium: 150, Hard: 180 } }, date, events))
-      .toEqual(openings.slice(1));
+    const longPresets = { ...schedule, appointmentDurations: { Easy: 120, Medium: 150, Hard: 180 } };
+    expect(appointmentOpeningsOn(longPresets, date, events)).toEqual(openings.slice(1));
+    expect(appointmentOpeningsOn(longPresets, date, events, 120)).toEqual(openings);
   });
 
   it('accepts touching intervals and requires confirmation for each overlapping visit', () => {

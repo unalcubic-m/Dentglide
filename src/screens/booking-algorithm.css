@@ -1,0 +1,25 @@
+.booking-algorithm-options {
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+.booking-algorithm-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  padding: var(--space-4);
+  cursor: pointer;
+}
+.booking-algorithm-option + .booking-algorithm-option { border-top: 1px solid var(--border); }
+.booking-algorithm-option:has(:checked) { background: var(--blue-soft); }
+.booking-algorithm-option input {
+  flex: none;
+  margin: .15em 0 0;
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--accent);
+}
+.booking-algorithm-option strong, .booking-algorithm-option small { display: block; }
+.booking-algorithm-option small { margin-top: var(--space-1); }

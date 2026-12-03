@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Field, PageHeader, RecordForm } from '../components/ui';
 import { formatDuration } from '../domain/availability';
 import { getBookingDurations, isCustomBookingDuration } from '../domain/booking-durations';
-import type { RecordChange, Records } from '../domain/model';
+import { fallbackBookingDuration, type RecordChange, type Records } from '../domain/model';
 import { t } from '../i18n';
 import './booking-duration-picker.css';
 
@@ -34,8 +34,9 @@ export default function AppointmentDurations({ records, save }: {
   function removeDuration(minutes: number) {
     const remaining = settings.presets.filter(preset => preset !== minutes);
     if (!remaining.length) return;
-    const defaultMinutes = settings.defaultMinutes === minutes ? remaining[0] : settings.defaultMinutes;
-    setSettings({ presets: remaining, defaultMinutes });
+    const defaultMinutes = settings.defaultMinutes === minutes ? fallbackBookingDuration : settings.defaultMinutes;
+    const presets = [...new Set([...remaining, defaultMinutes])].sort((left, right) => left - right);
+    setSettings({ presets, defaultMinutes });
     setFeedback(undefined);
     setSaved(false);
   }
@@ -55,7 +56,7 @@ export default function AppointmentDurations({ records, save }: {
               setSaved(false);
             }} />{formatDuration(minutes)}
           </label>
-          <button type="button" className="icon-button" disabled={settings.presets.length === 1}
+          <button type="button" className="icon-button" disabled={settings.presets.length === 1 || (minutes === fallbackBookingDuration && settings.defaultMinutes === minutes)}
             aria-label={t('Remove {duration}', { duration: formatDuration(minutes) })} onClick={() => removeDuration(minutes)}>
             <X size={17} aria-hidden />
           </button>

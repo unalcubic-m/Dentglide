@@ -7,7 +7,7 @@ import { FollowUpList } from '../components/FollowUpList';
 import { AlertBadge, ButtonLink, Empty, More, NewVisitLink, path, PatientAssignmentDate, PatientStatusPill, Pill, VisitList } from '../components/ui';
 import { formatDate } from '../domain/dates';
 import type { Appointment, Encounter, Patient, RecordChange, Records, Visit } from '../domain/model';
-import { canEditNextSession, patientNextSession } from '../domain/next-sessions';
+import { canEditNextSession, patientDefaultMinutes, patientNextSession } from '../domain/next-sessions';
 import { activeAlerts, openTasks } from '../domain/workflows';
 import { getLocale, t } from '../i18n';
 import { useRouteField } from '../navigation';
@@ -120,12 +120,15 @@ function NextAppointment({ visits, records }: { visits: Visit[]; records: Record
   </section>;
 }
 
-function PatientNextSteps({ records, patient, today, next, href }: {
-  records: Records; patient: Patient; today: string; next?: Visit; href: string;
+function PatientNextSteps({ records, patient, today, next, href, editProfileStep, useDurationDefaults }: {
+  records: Records; patient: Patient; today: string; next?: Visit; href: string; editProfileStep?: boolean; useDurationDefaults?: boolean;
 }) {
   const { plan } = patientNextSession(records, patient);
+  const usesDefault = useDurationDefaults && plan?.usesDefault;
   const sessionRoute = href + '/next-session?from=patient';
-  const canEdit = canEditNextSession(records, patient, today);
+  const canEdit = canEditNextSession(records, patient, today, editProfileStep);
+  const showStepAction = editProfileStep && canEdit;
+  const sessionTarget = next && !showStepAction ? '/appointments/' + next.id + '?from=patient' : sessionRoute;
   const tasks = openTasks(records.tasks).filter(task => task.patientId === patient.id)
     .sort((left, right) => left.title.localeCompare(right.title, getLocale()));
   const taskRow = (task: typeof tasks[number]) => <li key={task.id} className="compact-list-row">
@@ -140,8 +143,8 @@ function PatientNextSteps({ records, patient, today, next, href }: {
   const session = plan ? <>
     <span className="compact-row-icon"><NotePencil size={19} aria-hidden /></span>
     <span className="compact-row-content">
-      <strong>{plan.purpose} · {t('{minutes} min', { minutes: plan.durationMinutes })}</strong>
-      <small>{t('Next session')}{next && ' · ' + t('Scheduled')}</small>
+      <strong>{plan.purpose} · {t('{minutes} min', { minutes: usesDefault ? patientDefaultMinutes(records, patient) : plan.durationMinutes })}</strong>
+      <small>{t('Next session')}{usesDefault && ' · ' + t('Default duration')}{next && !showStepAction && ' · ' + t('Scheduled')}</small>
     </span>
   </> : undefined;
 
@@ -151,14 +154,14 @@ function PatientNextSteps({ records, patient, today, next, href }: {
     <ul className="panel compact-list patient-next-steps">
       {tasks.filter(task => task.blocks).map(taskRow)}
       {session && <li className="compact-list-row">
-        {next || canEdit ? <a href={path(next ? '/appointments/' + next.id + '?from=patient' : sessionRoute)} className="compact-row-link">
-          {session}<CaretRight size={17} aria-hidden />
+        {next || canEdit ? <a href={path(sessionTarget)} className="compact-row-link">
+          {session}{showStepAction ? <span className="patient-step-edit">{t('Edit')}</span> : <CaretRight size={17} aria-hidden />}
         </a> : <div className="compact-row-link">{session}</div>}
       </li>}
       {!plan && canEdit && <li className="compact-list-row">
         <a href={path(sessionRoute)} className="compact-row-link">
           <span className="compact-row-icon"><NotePencil size={19} aria-hidden /></span>
-          <span className="compact-row-content"><strong>{t('Add session details')}</strong><small>{t('Next session')}</small></span>
+          <span className="compact-row-content"><strong>{t(showStepAction ? 'Add next step' : 'Add session details')}</strong><small>{t('Next session')}</small></span>
           <CaretRight size={17} aria-hidden />
         </a>
       </li>}
@@ -249,9 +252,9 @@ function FollowUpPanel({ patient, records, href, today, save }: { patient: Patie
   </div>;
 }
 
-export default function PatientDetail({ records, patient, today, upcoming, outstanding, focusedNote, back = '/patients', openFollowUps, save }: {
+export default function PatientDetail({ records, patient, today, upcoming, outstanding, focusedNote, back = '/patients', openFollowUps, editProfileStep, useDurationDefaults, save }: {
   records: Records; patient: Patient; today: string; upcoming: Appointment[]; outstanding: Visit[]; focusedNote?: string;
-  back?: string; openFollowUps?: boolean; save: Save;
+  back?: string; openFollowUps?: boolean; editProfileStep?: boolean; useDurationDefaults?: boolean; save: Save;
 }) {
   const [tab, setTab] = useRouteField<ProfileTab>('patientProfileTab', focusedNote ? 'history' : openFollowUps ? 'follow-up' : 'overview');
   const [noteState, setNoteState] = useState<NoteState>({ mode: 'idle' });
@@ -348,7 +351,8 @@ export default function PatientDetail({ records, patient, today, upcoming, outst
     </div>
     <div id="patient-panel-overview" role="tabpanel" aria-labelledby="patient-tab-overview" hidden={tab !== 'overview'}>
       {tab === 'overview' && <>
-        <PatientNextSteps records={records} patient={patient} today={today} href={href} next={visits[0]} />
+        <PatientNextSteps records={records} patient={patient} today={today} href={href} next={visits[0]}
+          editProfileStep={editProfileStep} useDurationDefaults={useDurationDefaults} />
         <NextAppointment visits={visits} records={records} />
         <PatientSummary patient={patient} href={href} />
         <section className="patient-profile-section">

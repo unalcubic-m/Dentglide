@@ -114,7 +114,7 @@ type SuggestedTime = ReturnType<typeof suggestAppointmentTimes>[number];
 const blockLabels = ['First slot', 'Last slot', 'Middle slot'] as const;
 export type BookingTimeLabel = SuggestedTime['label'] | typeof blockLabels[number] | 'Selected opening'
   | 'Suggested · Optimum' | 'Earlier suggestion' | 'Later suggestion';
-type TimeChoice = { slot: Slot; preset?: number; label?: BookingTimeLabel };
+type TimeChoice = { slot: Slot; preset?: number; label?: BookingTimeLabel; enteredManually?: boolean };
 type OptimumChoice = {
   slot?: Slot;
   earlier: Slot[];
@@ -320,7 +320,7 @@ export function AppointmentTimePicker({ slot, preset, label, duration, suggestio
         <details ref={manual} className="booking-disclosure">
           <summary><strong>{t(fixedDate ? 'Enter a time' : 'Choose date and time')}</strong><CaretDown aria-hidden /></summary>
           <AppointmentTimeFields slot={choice.slot} preset={choice.preset} duration={duration} fixedDate={fixedDate} minuteStep={manualMinuteStep} onChange={(next, nextPreset) => {
-            selectTime({ slot: next, preset: nextPreset });
+            selectTime({ slot: next, preset: nextPreset, enteredManually: true });
           }} />
         </details>
         {message && <p className="slot-feedback" role="alert">{message}</p>}

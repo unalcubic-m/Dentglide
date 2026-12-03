@@ -16,15 +16,15 @@ const views = [
   { value: 'responses', label: 'Follow-ups' },
 ] as const;
 
-export function Work({ records, today, save, native, view }: {
-  records: Records; today: string; save: Save; native: boolean; view: string | null;
+export function Work({ records, today, save, settingsLabel = 'Settings', view }: {
+  records: Records; today: string; save: Save; settingsLabel?: 'Settings' | 'Preview data'; view: string | null;
 }) {
   const [status, setStatus] = useRouteField('status', 'Waiting');
   const selected = views.find(item => item.value === view)?.value ?? null;
   const waits = records.waits.filter(wait => status === 'All' || status === wait.status)
     .sort((a, b) => (a.reviewOn ?? '9999').localeCompare(b.reviewOn ?? '9999') || a.title.localeCompare(b.title, getLocale()));
   return <>
-    <PageHeader title={t('Work')} action={<a className="icon-button" href={path('/data')} aria-label={t(native ? 'Settings' : 'Preview data')}>
+    <PageHeader title={t('Work')} action={<a className="icon-button" href={path('/data')} aria-label={t(settingsLabel)}>
       <Gear size={23} aria-hidden />
     </a>} />
     <nav className="work-views" aria-label={t('Work views')}>

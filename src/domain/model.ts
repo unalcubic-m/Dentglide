@@ -14,7 +14,10 @@ export const waitTypes = ['Patient reply', 'Consultation', 'Healing', 'Laborator
 export const waitStatuses = ['Waiting', 'Resolved', 'Cancelled'] as const;
 export const appointmentDifficulties = ['Easy', 'Medium', 'Hard'] as const;
 export type AppointmentDifficulty = typeof appointmentDifficulties[number];
-export const defaultAppointmentDurations = { Easy: 60, Medium: 90, Hard: 180 };
+export const bookingAlgorithms = ['balanced', 'first', 'optimum'] as const;
+export type BookingAlgorithm = typeof bookingAlgorithms[number];
+export const fallbackBookingDuration = 90;
+export const defaultAppointmentDurations = { Easy: 60, Medium: fallbackBookingDuration, Hard: 180 };
 export const maxAppointmentDuration = 24 * 60 - 1;
 
 export function uppercasePatientName(name: string): string {
@@ -25,7 +28,7 @@ export function uppercasePatientName(name: string): string {
 const id = z.string().min(1);
 const title = z.string().trim().min(1).max(255);
 const appointmentDuration = z.number().int().min(1).max(maxAppointmentDuration);
-export const nextSessionSchema = z.object({ purpose: title, durationMinutes: appointmentDuration });
+export const nextSessionSchema = z.object({ purpose: title, durationMinutes: appointmentDuration, usesDefault: z.boolean().optional() });
 // Uppercasing can expand characters such as ß and ligatures. Keep expanded names readable.
 const patientName = z.string().trim().min(1).transform(uppercasePatientName).pipe(z.string().max(3 * 255));
 const shortText = z.string().trim().max(255);
@@ -36,7 +39,7 @@ export const slotSchema = z.object({ date, start: time, end: time });
 const patient = z.object({
   id, name: patientName, phone: shortText, email: shortText, status: z.enum(patientStatuses),
   priority: z.enum(priorities), priorityNote: text, createdOn: date, assignedOn: date.optional(), summary: text, nextAction: text,
-  initialNextSession: nextSessionSchema.optional(),
+  initialNextSession: nextSessionSchema.optional(), confirmedTreatmentStartOn: date.optional(),
 });
 const treatment = z.object({
   id, patientId: id, title, startedOn: date,
@@ -90,8 +93,11 @@ const breakRule = z.object({
   changes: z.array(z.object({ date, replacement: slotSchema.nullable() })),
 });
 const appointmentDurations = z.object({ Easy: appointmentDuration, Medium: appointmentDuration, Hard: appointmentDuration });
-const bookingDurations = z.object({ presets: z.array(appointmentDuration).min(1), defaultMinutes: appointmentDuration })
-  .refine(({ presets, defaultMinutes }) => new Set(presets).size === presets.length && presets.includes(defaultMinutes),
+const bookingDurations = z.object({
+  presets: z.array(appointmentDuration).min(1), defaultMinutes: appointmentDuration,
+  independentPresets: z.literal(true).optional(), firstVisitMinutes: appointmentDuration.optional(), closureMinutes: appointmentDuration.optional(),
+})
+  .refine(({ presets, defaultMinutes, independentPresets }) => new Set(presets).size === presets.length && (independentPresets || presets.includes(defaultMinutes)),
     'Choose a default from the appointment duration presets.');
 
 function windowsOverlap(windows: z.infer<typeof timeRange>[]) {
@@ -117,6 +123,7 @@ export const recordsSchema = z.object({
   labPlanning: z.record(id, z.boolean()).optional(),
   appointmentDurations: appointmentDurations.default(() => ({ ...defaultAppointmentDurations })),
   bookingDurations: bookingDurations.optional(),
+  bookingAlgorithm: z.enum(bookingAlgorithms).optional(),
   hoursOverrides: z.array(hoursOverride).default(() => []),
   breaks: z.array(breakRule).default(() => []),
 }).superRefine((records, context) => {

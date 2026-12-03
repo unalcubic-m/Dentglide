@@ -7,6 +7,7 @@ import { ButtonLink, Field, PageHeader, Pill, RecordForm } from './components/ui
 import { decodeRecords, emptyRecords, type Records } from './domain/model';
 import { labNotificationUrl, labRoute } from './domain/daily-lab';
 import { openRoute } from './navigation';
+import { bookingAlgorithmSettingsTitle } from './screens/BookingAlgorithmSettings';
 import PatientImport from './screens/PatientImport';
 import { bridge, folderRepository } from './storage/android';
 import { appLockVerifier, verifyAppPassphrase } from './storage/app-lock';
@@ -177,6 +178,7 @@ export default function Native() {
     <div className="setup-panel"><LanguageSelect /></div>
     <div className="setup-panel"><ButtonLink to="/data/notifications" secondary>{t('Notifications')}</ButtonLink></div>
     <div className="setup-panel"><ButtonLink to="/data/event-buffer" secondary>{t('Calendar event buffer')}</ButtonLink></div>
+    <div className="setup-panel"><ButtonLink to="/data/appointment-algorithm" secondary>{bookingAlgorithmSettingsTitle()}</ButtonLink></div>
     <div className="setup-panel"><ButtonLink to="/data/durations" secondary>{t('Appointment durations')}</ButtonLink></div>
     <div className="setup-panel"><ButtonLink to="/data/availability" secondary>{t('Availability alerts')}</ButtonLink></div>
     {calendarPublishing}

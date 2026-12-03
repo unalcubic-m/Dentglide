@@ -51,6 +51,7 @@
         ['appointment-follow-up', { source: './appointment-follow-up/', route: '#/today' }],
         ['next-session-form', { source: './next-session-form/', route: '#/appointments/demo-1?from=appointment-outcomes' }],
         ['planning-button', { source: './next-session-form/?variant=planning-button', route: '#/planning' }],
+        ['balanced-draft', { source: './phantom-calendar/app.html', route: '#/planning' }],
       ]);
       const preview = previews.get(mockup) ?? { source: '../', route: '#/today' };
       const app = new URL(preview.source, location.href);

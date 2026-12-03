@@ -69,8 +69,11 @@ export function agenda(records: Records, date: string) {
   return records.appointments.filter(item => item.date === date).sort(slotOrder);
 }
 
-export function appointmentOpeningsOn(records: Records, date: string, events: DeviceCalendarEvent[] = []) {
-  const minimumDuration = Math.max(60, Math.min(...getBookingDurations(records).presets));
+export function appointmentOpeningsOn(records: Records, date: string, events: DeviceCalendarEvent[] = [], shortestPatientMinutes?: number) {
+  // Keep hour-long openings available for a one-off booking, and include shorter ones when a patient fits.
+  const minimumDuration = shortestPatientMinutes === undefined
+    ? Math.max(60, Math.min(...getBookingDurations(records).presets))
+    : Math.min(60, shortestPatientMinutes);
   const now = new Date(localTimestamp(date));
   return freeAppointmentWindows(records, date, { now, events }).filter(slot =>
     slot.duration >= minimumDuration && isSlotAvailable(records, slot, { now, events }));
@@ -132,9 +135,9 @@ export function upcomingVisits(records: Records, today: string, now = new Date()
 export function bookingBlockers(records: Records) {
   return [
     ...records.waits.filter(wait => wait.status === 'Waiting' && wait.blocks)
-      .map(({ id, patientId, title }) => ({ id, patientId, title, code: `wait:${id}`, kind: 'Blocking waits' as const })),
+      .map(({ id, patientId, title, type }) => ({ id, patientId, title, type, code: `wait:${id}`, kind: 'Blocking waits' as const })),
     ...openTasks(records.tasks).filter(task => task.blocks && task.patientId !== null)
-      .map(({ id, patientId, title }) => ({ id, patientId, title, code: `task:${id}`, kind: 'Blocking tasks' as const })),
+      .map(({ id, patientId, title }) => ({ id, patientId, title, type: 'Task' as const, code: `task:${id}`, kind: 'Blocking tasks' as const })),
   ];
 }
 
@@ -488,11 +491,16 @@ export function canRecordNextSession(records: Records, expected: Pick<Visit, 'id
   return !!visit && !visit.nextSession && patientNeedsNextSession(records, visit.patientId, today);
 }
 
+export function sameNextSession(left?: NextSession, right?: NextSession) {
+  return left?.purpose === right?.purpose && !!left?.usesDefault === !!right?.usesDefault
+    && (left?.usesDefault || left?.durationMinutes === right?.durationMinutes);
+}
+
 export function saveNextSession(records: Records, expected: Pick<Visit, 'id' | 'patientId'>, nextSession: NextSession, today: string): Records {
   const result = nextSessionSchema.safeParse(nextSession);
   if (!result.success) throw new Error('Enter a next session and a valid duration.');
   const visit = completedVisit(records, expected);
-  if (visit?.nextSession?.purpose === result.data.purpose && visit.nextSession.durationMinutes === result.data.durationMinutes) return records;
+  if (sameNextSession(visit?.nextSession, result.data)) return records;
   if (!visit || visit.nextSession || !patientNeedsNextSession(records, visit.patientId, today)) {
     throw new Error('This appointment changed. Open it again and try again.');
   }

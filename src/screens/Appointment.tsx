@@ -1,18 +1,18 @@
 import { errorMessage, getLocale, t } from '../i18n';
 import { ArrowLeft, CalendarPlus, CaretDown, CaretLeft, CaretRight, Check, CopySimple, Notebook, PencilSimple, WarningCircle } from '@phosphor-icons/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { DeviceCalendarAccess } from '../components/DeviceCalendarAccess';
 import { AlertBadge, ButtonLink, Field, FormWarning, navigate, newId, Options, PageHeader, path, Pill, RecordForm, Section, value } from '../components/ui';
 import { formatDuration, slotForDuration } from '../domain/availability';
-import { bookingMinuteStep, getBookingDurations, isOnBookingMinuteGrid, type BookingDurations } from '../domain/booking-durations';
+import { bookingMinuteStep, defaultClosureMinutes, getBookingDurations, isOnBookingMinuteGrid } from '../domain/booking-durations';
 import { findBookingOptions } from '../domain/booking-optimum';
 import { gridBookingSlotsOnDate } from '../domain/booking-time-grid';
 import { calendarBufferConflicts, calendarEventsWithBuffer, eventBufferFor } from '../domain/calendar-event-buffer';
-import { addDays, formatDate, localDate, minutes, titleDate } from '../domain/dates';
+import { addDays, clockTime, formatDate, localDate, minutes, titleDate } from '../domain/dates';
 import { calendarConflicts, calendarEventLabel, localTimestamp, type DeviceCalendarEvent } from '../domain/device-calendar';
 import { labReturnsRoute, labReturnsView } from '../domain/lab-returns';
-import { type Appointment, type RecordChange, type Records, type Slot, visitStatuses } from '../domain/model';
-import { nextSessionEstimate } from '../domain/next-sessions';
+import { maxAppointmentDuration, type Appointment, type RecordChange, type Records, type Slot, visitStatuses } from '../domain/model';
+import { nextSessionEstimate, patientDefaultMinutes } from '../domain/next-sessions';
 import { assignedPatientsRoute, assignedPatientsView } from '../domain/patient-management';
 import type { ScheduleConflict } from '../domain/schedule-conflicts';
 import {
@@ -58,22 +58,36 @@ function BookingPhoneButton({ phone }: { phone: string }) {
   </>;
 }
 
-type FormProps = {
+export type OpeningDurationChoiceProps = {
+  estimate: ReturnType<typeof nextSessionEstimate>; minutes: number; applied: boolean;
+  available: boolean; busy: boolean; onUse: () => void;
+};
+
+export type AppointmentFormProps = {
   records: Records; item?: Appointment; selectedPatient?: string; selectedDate?: string; opening?: Slot; selectedRange?: Slot;
   today: string; now: Date; block?: boolean; calendarAccess: DeviceCalendarAccess; back: string; save: (change: RecordChange) => Promise<void>;
-  fromCalendar?: boolean;
+  fromCalendar?: boolean; fromBalancedDraft?: boolean; useDurationDefaults?: boolean;
+  openingTools?: {
+    Patients: ComponentType<{ records: Records; now: Date; opening: Slot; patientId: string; onSelect: (id: string) => void; disabled: boolean }>;
+    DurationChoice: ComponentType<OpeningDurationChoiceProps>;
+  };
+  suggestionPolicy?: {
+    heading: string;
+    preferFirst?: boolean;
+    forPatient?: (id: string, duration?: number) => { slot?: Slot; notice?: ReactNode };
+    requestDuration?: (id: string, duration?: number) => void;
+  };
 };
 
 function sameSlot(left: Slot, right?: Slot) {
   return !!right && left.date === right.date && left.start === right.start && left.end === right.end;
 }
 
-function initialBookingDuration(settings: BookingDurations, estimate?: number, opening?: Slot) {
-  const preferred = estimate ?? settings.defaultMinutes;
-  if (!opening) return preferred;
-  const length = minutes(opening.end) - minutes(opening.start);
-  return preferred <= length ? preferred : settings.presets.filter(duration => duration <= length).at(-1) ?? preferred;
+function openingIsFree(records: Records, opening: Slot, now: Date, events?: DeviceCalendarEvent[]) {
+  return localTimestamp(opening.date, opening.start) > now.getTime() && isSlotAvailable(records, opening, { now, events });
 }
+
+const staleOpening = 'This opening is no longer available. Use Change time to find another time on this date.';
 
 function BufferConflictDetails({ events, minutes: length }: { events: DeviceCalendarEvent[]; minutes: number }) {
   const time = new Intl.DateTimeFormat(getLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -89,25 +103,45 @@ function BufferConflictDetails({ events, minutes: length }: { events: DeviceCale
 }
 
 export function AppointmentForm({ records, item, selectedPatient, selectedDate, opening, selectedRange, today, now, block, calendarAccess, back, save,
-  fromCalendar }: FormProps) {
+  fromCalendar, fromBalancedDraft, suggestionPolicy, openingTools, useDurationDefaults = false }: AppointmentFormProps) {
   const isBlock = item ? item.kind === 'Block' : block;
   const booking = !isBlock;
   const newBooking = booking && !item;
-  const startOnSelectedDate = newBooking && !opening && !!selectedDate && !!fromCalendar;
-  const useOptimum = newBooking && !opening && (startOnSelectedDate || (!selectedRange && !selectedDate));
+  const openingControls = newBooking && opening ? openingTools : undefined;
+  const startOnSelectedDate = newBooking && !opening && !!selectedDate && !!fromCalendar && !fromBalancedDraft;
+  const policy = newBooking && !opening && !selectedRange ? suggestionPolicy : undefined;
+  const searchStartDate = policy && !policy.forPatient && selectedDate ? (selectedDate < today ? today : selectedDate) : undefined;
+  const rankOpenings = newBooking && !opening && !(suggestionPolicy && selectedRange) && !policy?.forPatient
+    && (!!searchStartDate || startOnSelectedDate || (!selectedRange && !selectedDate));
+  const rankedChoice = policy?.preferFirst ? 'first' : 'optimum';
+  const rankedLabel = rankedChoice === 'first' ? 'First availability' : 'Suggested · Optimum';
+  const useOptimum = rankOpenings && rankedChoice === 'optimum';
+  const [allowEventConfirmations, setAllowEventConfirmations] = useState(false);
+  const preventDeviceOverlap = !allowEventConfirmations && (rankOpenings || !!policy?.forPatient || !!fromBalancedDraft || !!openingControls);
   const eventBuffer = eventBufferFor(records);
-  const bufferMinutes = useOptimum && eventBuffer.enabled ? eventBuffer.minutes : 0;
+  const bufferMinutes = preventDeviceOverlap && eventBuffer.enabled ? eventBuffer.minutes : 0;
   const configuredDurations = getBookingDurations(records);
   const [patientId, setPatientId] = useState(item?.patientId ?? selectedPatient ?? '');
+  const [requestedLength, setRequestedLength] = useState<number>();
+  const patientSuggestion = policy?.forPatient?.(patientId, requestedLength);
+  const patientSlot = patientSuggestion?.slot;
   const patient = records.patients.find(entry => entry.id === patientId);
-  const estimate = newBooking && patient ? nextSessionEstimate(records, patient).durationMinutes : undefined;
+  const sessionEstimate = newBooking && patient ? nextSessionEstimate(records, patient, useDurationDefaults) : undefined;
+  const estimate = sessionEstimate?.durationMinutes;
+  const openingMinutes = opening ? minutes(opening.end) - minutes(opening.start) : 0;
+  const [exactOpening, setExactOpening] = useState(false);
   const phone = patient?.phone.trim();
   const [preset, setPreset] = useState<number | undefined>(() => {
     if (item || !booking || selectedRange) return undefined;
-    return initialBookingDuration(configuredDurations, estimate, opening);
+    return estimate ?? configuredDurations.defaultMinutes;
   });
   const chosenTime = useRef(false);
-  const additionalPresets = [estimate, preset && preset % bookingMinuteStep ? preset : undefined]
+  const manualTime = useRef(false);
+  const requestDuration = policy?.requestDuration;
+  useEffect(() => {
+    if (!manualTime.current) requestDuration?.(patientId, requestedLength);
+  }, [requestDuration, patientId, requestedLength]);
+  const additionalPresets = [estimate, preset && (exactOpening || preset % bookingMinuteStep) ? preset : undefined]
     .filter((duration): duration is number => duration !== undefined);
   const durationSettings = {
     ...configuredDurations,
@@ -118,7 +152,9 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
     if (item) return { date: item.date, start: item.start, end: item.end };
     if (selectedRange) return selectedRange;
     if (!isBlock) return { date: opening?.date ?? selectedDate ?? today, start: '', end: '' };
-    const initial = { date: selectedDate ?? today, start: '09:00', end: '09:30' };
+    const blockMinutes = useDurationDefaults ? configuredDurations.closureMinutes ?? defaultClosureMinutes : defaultClosureMinutes;
+    const start = clockTime(Math.min(9 * 60, maxAppointmentDuration - blockMinutes));
+    const initial = slotForDuration(selectedDate ?? today, start, blockMinutes);
     if (selectedDate || !assessSlot(records, initial, null, undefined, now).length) return initial;
     return alternativeSlots(records, initial, patient, undefined, now)[0] ?? initial;
   });
@@ -129,26 +165,43 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   const [ignoredBuffers, setIgnoredBuffers] = useState<string[]>([]);
   const [skipCalendarCheck, setSkipCalendarCheck] = useState(false);
   const [searching, setSearching] = useState(false);
+  const searchVersion = useRef(0);
   const [searchResult, setSearchResult] = useState<{ message: string; offer?: Slot }>();
   const titleField = useRef<HTMLInputElement>(null);
-  function changeSlot(next: Slot) {
+  function changeSlot(next: Slot, manual = true) {
     chosenTime.current = true;
+    manualTime.current = manual;
     prefill.current = false;
     setSlot(next);
+    setAllowEventConfirmations(false);
     setSlotLabel(undefined);
     setIgnored([]);
     setIgnoredBuffers([]);
     setSkipCalendarCheck(false);
     setSearchResult(undefined);
+    setExactOpening(false);
   }
   function selectPatient(id: string) {
     setPatientId(id);
-    if (!newBooking || selectedRange || chosenTime.current) return;
+    if (openingControls && opening) {
+      if (id === patientId) return;
+      searchVersion.current++;
+      const selected = records.patients.find(entry => entry.id === id);
+      setPreset(selected ? nextSessionEstimate(records, selected, useDurationDefaults).durationMinutes : configuredDurations.defaultMinutes);
+      setRequestedLength(undefined);
+      setSearching(false);
+      changeSlot({ date: opening.date, start: '', end: '' }, false);
+      chosenTime.current = false;
+      prefill.current = true;
+      return;
+    }
+    if (!newBooking || selectedRange || (policy ? manualTime.current : chosenTime.current)) return;
     const selected = records.patients.find(entry => entry.id === id);
-    const suggestedDuration = selected ? nextSessionEstimate(records, selected).durationMinutes : undefined;
-    const length = initialBookingDuration(configuredDurations, suggestedDuration, opening);
-    if (length === preset) return;
+    const suggestedDuration = selected ? nextSessionEstimate(records, selected, useDurationDefaults).durationMinutes : undefined;
+    const length = requestedLength ?? suggestedDuration ?? configuredDurations.defaultMinutes;
+    if (length === preset && !policy?.forPatient) return;
     prefill.current = true;
+    chosenTime.current = false;
     setPreset(length);
     setSlot({ date: opening?.date ?? selectedDate ?? today, start: '', end: '' });
     setSlotLabel(undefined);
@@ -166,19 +219,20 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   const checkSlot = requiresSlotCheck(draft, item);
   const suggestTimes = !isBlock && (status === 'Scheduled' || status === 'Completed');
   const openingDate = opening?.date;
-  const calendarFrom = openingDate ?? today;
-  const calendarThrough = openingDate ?? addDays(today, suggestionLookaheadDays);
+  const calendarFrom = openingDate ?? searchStartDate ?? today;
+  const calendarThrough = openingDate ?? addDays(calendarFrom, suggestionLookaheadDays);
   const calendar = useAppointmentCalendar(calendarAccess, suggestTimes, slot, calendarFrom, calendarThrough, bufferMinutes);
   const rawCalendarEvents = calendar.range.state === 'ready' ? calendar.range.events : undefined;
   const calendarEvents = useMemo(() => calendarEventsWithBuffer(rawCalendarEvents, bufferMinutes), [rawCalendarEvents, bufferMinutes]);
-  const initialCalendar = selectedDate && !opening ? calendar.current : calendar.range;
+  const initialCalendar = selectedDate && !opening && !searchStartDate ? calendar.current : calendar.range;
   const issues = checkSlot && (!booking || slot.start) ? assessSlot(records, slot, draft.patientId, item?.id, now) : [];
   const overlaps = issues.filter(issue => issue.confirmationKey);
   const otherIssues = issues.filter(issue => !issue.confirmationKey);
   const kinds = [...new Set(issues.flatMap(issue => issue.kind ? [issue.kind] : []))];
   const duration = preset ?? (slot.start && slot.end ? minutes(slot.end) - minutes(slot.start) : 0);
   function validateBookingTime(next: Slot) {
-    if (!newBooking || isOnBookingMinuteGrid(next)
+    if (!newBooking || isOnBookingMinuteGrid(next) || sameSlot(next, patientSlot)
+      || (openingControls && opening && next.date === opening.date && next.start === opening.start && next.end > next.start && next.end <= opening.end)
       || (selectedRange && next.date === selectedRange.date && next.start === selectedRange.start && next.end === selectedRange.end)) return;
     const length = minutes(next.end) - minutes(next.start);
     if (length % bookingMinuteStep !== 0 && durationSettings.presets.includes(length)) return;
@@ -186,28 +240,33 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   }
   const awaitCalendar = calendar.range.state === 'loading';
   const failedCalendar = calendar.range.state === 'error';
+  const checkedOpening = !calendarAccess.enabled || calendar.range.state === 'ready';
+  const canUseOpening = !!openingControls && !!opening && checkedOpening && openingIsFree(records, opening, now, calendarEvents);
   const findSuggestions = useCallback((when: Date) => {
     if (!openingDate) {
       const choices = suggestAppointmentTimes(records, duration, item?.id, when, calendarEvents);
       if (!newBooking) return choices;
       const search = { now: appointmentSuggestionStart(when), events: calendarEvents };
       return choices.flatMap(choice => {
-        if (useOptimum && choice.label === 'First availability') return [];
+        if (searchStartDate && choice.slot.date < searchStartDate) return [];
+        if (rankOpenings && choice.label === 'First availability') return [];
         const first = gridBookingSlotsOnDate(records, choice.slot.date, duration, search)[0];
         return first ? [{ ...choice, slot: first }] : [];
       });
     }
     const sameDay = gridBookingSlotsOnDate(records, openingDate, duration, { now: when, events: calendarEvents }, opening)[0];
     return sameDay ? [{ label: 'First availability' as const, slot: sameDay }] : [];
-  }, [opening, openingDate, records, duration, item?.id, calendarEvents, newBooking, useOptimum]);
+  }, [opening, openingDate, records, duration, item?.id, calendarEvents, newBooking, rankOpenings, searchStartDate]);
   const suggestions = useMemo(() => suggestTimes && !awaitCalendar && !failedCalendar ? findSuggestions(new Date()) : [],
     [suggestTimes, awaitCalendar, failedCalendar, findSuggestions, now]);
   const findRanked = useCallback((length: number, when: Date, events = rawCalendarEvents, buffer = bufferMinutes) => findBookingOptions(records, length, {
-    from: calendarFrom, through: calendarThrough, now: appointmentSuggestionStart(when), requestNow: when,
+    from: calendarFrom, through: calendarThrough, now: appointmentSuggestionStart(when),
+    requestNow: searchStartDate && searchStartDate > localDate(when) ? new Date(localTimestamp(searchStartDate, '00:00')) : when,
     events: calendarEventsWithBuffer(events, buffer),
-  }), [records, calendarFrom, calendarThrough, rawCalendarEvents, bufferMinutes]);
-  const ranking = useMemo(() => useOptimum && !awaitCalendar && !failedCalendar ? findRanked(duration, now) : undefined,
-    [useOptimum, awaitCalendar, failedCalendar, findRanked, duration, now]);
+  }), [records, calendarFrom, calendarThrough, rawCalendarEvents, bufferMinutes, searchStartDate]);
+  const ranking = useMemo(() => rankOpenings && !awaitCalendar && !failedCalendar ? findRanked(duration, now) : undefined,
+    [rankOpenings, awaitCalendar, failedCalendar, findRanked, duration, now]);
+  const rankedSlot = ranking?.[rankedChoice];
   const earlier = ranking?.earlier(slot) ?? [];
   const laterAnchor = slot.start && slot.end > slot.start ? slot : startOnSelectedDate ? { ...slot, start: '00:00' } : undefined;
   const later = laterAnchor ? ranking?.later(laterAnchor) ?? [] : [];
@@ -219,7 +278,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   const adjustedSuggestions = useMemo(() => {
     if (!unbufferedRanking || !rawCalendarEvents) return [];
     const affected: { slot: Slot; events: DeviceCalendarEvent[]; excluded: boolean }[] = [];
-    for (const name of ['optimum', 'first'] as const) {
+    for (const name of rankedChoice === 'first' ? ['first'] as const : ['optimum', 'first'] as const) {
       const original = unbufferedRanking[name];
       if (!original || sameSlot(original, ranking?.[name]) || affected.some(entry => sameSlot(original, entry.slot))) continue;
       const conflicts = calendarBufferConflicts(original, rawCalendarEvents, bufferMinutes);
@@ -229,9 +288,9 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
       if (events.length) affected.push({ slot: original, events, excluded: conflicts.length > 0 });
     }
     return affected;
-  }, [unbufferedRanking, rawCalendarEvents, ranking, bufferMinutes, records, now]);
+  }, [unbufferedRanking, rawCalendarEvents, ranking, bufferMinutes, records, now, rankedChoice]);
   const currentEvents = calendar.current.state === 'ready' ? calendar.current.events : [];
-  const overlapsEvent = useOptimum && calendarConflicts(slot, currentEvents).length > 0;
+  const overlapsEvent = preventDeviceOverlap && calendarConflicts(slot, currentEvents).length > 0;
   const selectedBuffers = checkSlot && !overlapsEvent ? calendarBufferConflicts(slot, currentEvents, bufferMinutes) : [];
   const outstandingBuffers = selectedBuffers.filter(event => !ignoredBuffers.includes(event.id));
 
@@ -249,19 +308,35 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   }
 
   useEffect(() => {
+    if (policy?.forPatient) {
+      if (manualTime.current) return;
+      prefill.current = false;
+      const proposed = patientSlot ?? { date: selectedDate ?? today, start: '', end: '' };
+      setSlot(current => sameSlot(current, proposed) ? current : proposed);
+      if (patientSlot) setPreset(minutes(patientSlot.end) - minutes(patientSlot.start));
+      return;
+    }
     if (!prefill.current || initialCalendar.state === 'loading' || initialCalendar.state === 'error') return;
     prefill.current = false;
     if (opening) {
-      const selected = gridBookingSlotsOnDate(records, opening.date, duration, { now: new Date(), events: calendarEvents }, opening)[0];
+      const options = { now: new Date(), events: calendarEvents };
+      const atAnchor = fromCalendar || openingControls ? slotForDuration(opening.date, opening.start, duration) : undefined;
+      const selected = atAnchor?.end && atAnchor.end <= opening.end && isSlotAvailable(records, atAnchor, options)
+        ? atAnchor
+        : gridBookingSlotsOnDate(records, opening.date, duration, options, opening)[0];
       if (selected) {
         setSlot(selected);
         setSlotLabel('Selected opening');
+      } else if (openingMinutes < duration) {
+        if (!openingControls) setSearchResult({
+          message: t('This opening is too short for a {duration} visit. Choose a shorter duration or another opening.', { duration: formatDuration(duration) }),
+        });
       } else {
         setSearchResult({ message: t('This opening is no longer available. Use Change time to find another time on this date.') });
       }
       return;
     }
-    if (selectedDate) {
+    if (selectedDate && !searchStartDate) {
       const selected = gridBookingSlotsOnDate(records, selectedDate, duration, {
         now: appointmentSuggestionStart(new Date()),
         events: calendarEventsWithBuffer(initialCalendar.state === 'ready' ? initialCalendar.events : [], bufferMinutes),
@@ -270,11 +345,11 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
       else setSearchResult({ message: t('No opening on this date for a {duration} visit.', { duration: formatDuration(duration) }) });
       return;
     }
-    if (useOptimum) {
-      if (ranking?.optimum) {
-        setSlot(ranking.optimum);
-        setSlotLabel('Suggested · Optimum');
-      }
+    if (rankOpenings) {
+      if (rankedSlot) {
+        setSlot(rankedSlot);
+        setSlotLabel(rankedLabel);
+      } else if (policy) setSearchResult({ message: t('No available times found.') });
       return;
     }
     const first = suggestions.find(option => option.label === 'First availability');
@@ -282,7 +357,8 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
       setSlot(first.slot);
       setSlotLabel(first.label);
     }
-  }, [initialCalendar, suggestions, opening, selectedDate, duration, records, calendarEvents, bufferMinutes, useOptimum, ranking]);
+  }, [initialCalendar, suggestions, opening, selectedDate, duration, records, calendarEvents, bufferMinutes, fromCalendar,
+    rankOpenings, rankedLabel, rankedSlot, policy, patientSlot, today, searchStartDate, openingControls, openingMinutes, patientId]);
 
   function findDay(range: { from: string; through: string }, direction: -1 | 1, length: number, options: SlotSearch) {
     if (!newBooking) return findAvailableDay(records, range, direction, length, options);
@@ -301,40 +377,76 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
     };
   }, [records, slot, duration, opening, newBooking]);
 
-  async function search(action: () => Promise<void>) {
+  async function search(action: (current: () => boolean) => Promise<void>) {
+    const version = ++searchVersion.current;
+    const current = () => searchVersion.current === version;
     chosenTime.current = true;
     prefill.current = false;
     setSearching(true);
     setSearchResult(undefined);
-    try { await action(); }
+    try { await action(current); }
     catch (failure) {
-      setSearchResult({ message: errorMessage(failure, 'Could not search for an appointment.') });
-    } finally { setSearching(false); }
+      if (current()) setSearchResult({ message: errorMessage(failure, 'Could not search for an appointment.') });
+    } finally { if (current()) setSearching(false); }
+  }
+
+  async function useOpeningDuration() {
+    if (!openingControls || !opening || !patient || !estimate || estimate <= openingMinutes) return;
+    await search(async current => {
+      if (!checkedOpening || !openingIsFree(records, opening, new Date(), calendarEvents)) throw new Error(staleOpening);
+      await calendar.verify(opening, [], false, true, []);
+      if (!current()) return;
+      if (!openingIsFree(records, opening, new Date(), calendarEvents)) throw new Error(staleOpening);
+      changeSlot(opening);
+      setPreset(openingMinutes);
+      setSlotLabel('Selected opening');
+      setExactOpening(true);
+    });
   }
 
   async function changePreset(length: number) {
-    await search(async () => {
-      if (useOptimum && !startOnSelectedDate) {
-        const events = await calendar.searchEvents({ from: calendarFrom, through: calendarThrough });
-        const recommended = findRanked(length, new Date(), events).optimum;
+    if (policy) setRequestedLength(length);
+    if (policy?.forPatient && !manualTime.current) {
+      prefill.current = true;
+      setPreset(length);
+      setSlot({ date: selectedDate ?? today, start: '', end: '' });
+      setSlotLabel(undefined);
+      setSearchResult(undefined);
+      return;
+    }
+    const keepStart = suggestionPolicy && (manualTime.current || selectedRange) && slot.start;
+    await search(async current => {
+      if (keepStart && !opening) {
+        const next = slotForDuration(slot.date, slot.start, length);
         setPreset(length);
-        changeSlot(recommended ?? { date: calendarFrom, start: '', end: '' });
-        if (recommended) setSlotLabel('Suggested · Optimum');
+        changeSlot(next.end ? next : { date: slot.date, start: '', end: '' });
+        if (!next.end) setSearchResult({ message: t('Choose a date and an end time after the start time.') });
+        return;
+      }
+      if (rankOpenings && (!startOnSelectedDate || searchStartDate)) {
+        const events = await calendar.searchEvents({ from: calendarFrom, through: calendarThrough });
+        const options = findRanked(length, new Date(), events);
+        const recommended = options[rankedChoice];
+        setPreset(length);
+        changeSlot(recommended ?? { date: calendarFrom, start: '', end: '' }, false);
+        if (recommended) setSlotLabel(rankedLabel);
         return;
       }
       if (opening) {
         const events = await calendar.searchEvents({ from: opening.date, through: opening.date });
-        const options = { now: new Date(), events };
-        const atCurrentTime = slot.start ? slotForDuration(opening.date, slot.start, length) : undefined;
-        const sameDay = atCurrentTime && atCurrentTime.start >= opening.start && atCurrentTime.end <= opening.end
-          && (length % bookingMinuteStep !== 0 || isOnBookingMinuteGrid(atCurrentTime)) && isSlotAvailable(records, atCurrentTime, options)
+        if (!current()) return;
+        const options = { now: new Date(), events: calendarEventsWithBuffer(events, bufferMinutes) };
+        const anchor = slot.start || (openingControls ? opening.start : undefined);
+        const atCurrentTime = anchor ? slotForDuration(opening.date, anchor, length) : undefined;
+        const sameDay = atCurrentTime?.end && atCurrentTime.start >= opening.start && atCurrentTime.end <= opening.end
+          && ((openingControls && anchor === opening.start) || length % bookingMinuteStep !== 0 || isOnBookingMinuteGrid(atCurrentTime)) && isSlotAvailable(records, atCurrentTime, options)
           ? atCurrentTime : gridBookingSlotsOnDate(records, opening.date, length, options, opening)[0];
         if (!sameDay) {
           setSearchResult({ message: t('No opening on this date for a {duration} visit.', { duration: formatDuration(length) }) });
           return;
         }
         setPreset(length);
-        changeSlot(sameDay);
+        changeSlot(sameDay, false);
         if (sameDay.start === opening.start && sameDay.end <= opening.end) setSlotLabel('Selected opening');
         return;
       }
@@ -344,7 +456,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
       const options = { now: appointmentSuggestionStart(new Date()), excludeId: item?.id, events: calendarEventsWithBuffer(events, bufferMinutes) };
       const sameDay = newBooking ? gridBookingSlotsOnDate(records, slot.date, length, options)[0] : preferredSlotOnDate(records, slot.date, length, options);
       setPreset(length);
-      changeSlot(sameDay ?? slotForDuration(slot.date, startOnSelectedDate ? '' : slot.start, length));
+      changeSlot(sameDay ?? slotForDuration(slot.date, startOnSelectedDate ? '' : slot.start, length), false);
       if (!sameDay) {
         const offer = range && findDay(range, 1, length, options);
         const message = slot.date ? t('No opening on this date for a {duration} visit.', { duration: formatDuration(length) }) : t('Choose a date to search for this visit.');
@@ -366,8 +478,9 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   }
 
   async function moveSlot(direction: -1 | 1) {
-    await search(async () => {
+    await search(async current => {
       const events = calendarEventsWithBuffer(await calendar.searchEvents({ from: slot.date, through: slot.date }), bufferMinutes);
+      if (!current()) return;
       const when = new Date();
       const slots = slotNeighbors({ now: opening ? when : appointmentSuggestionStart(when), excludeId: item?.id, events });
       const next = (direction === -1 ? slots.previous : slots.next)[0];
@@ -387,7 +500,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
     const { previous, next } = slotNeighbors(options);
     return [previous.length, next.length];
   }, [booking, canMoveSlot, navigationReady, navigationEvents, slotNeighbors, now, opening, item?.id, bufferMinutes]);
-  const firstAvailable = () => useOptimum ? findRanked(duration, new Date()).first : findSuggestions(new Date())
+  const firstAvailable = () => rankOpenings ? findRanked(duration, new Date()).first : findSuggestions(new Date())
     .find(suggestion => suggestion.label === 'First availability')?.slot;
   function availableBlocks(date: string, when: Date) {
     if (!suggestTimes || (openingDate && date !== openingDate)) return [];
@@ -400,10 +513,11 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
     return newBooking ? gridBookingSlotsOnDate(records, date, duration, options, opening)
       : appointmentSlotsOnDate(records, date, duration, options);
   }
-  const suggestedPatient = opening && !patient ? planningCandidates(records, today)[0] : undefined;
+  const suggestedPatient = opening && !openingControls && !patient ? planningCandidates(records, today)[0] : undefined;
 
   const blockOptions = isBlock && issues.length > 0 ? alternativeSlots(records, slot, patient, item?.id, now) : [];
-  const title = t(item ? (isBlock ? 'Edit closure' : 'Edit appointment') : (isBlock ? 'Close for appointments' : 'Add appointment'));
+  const title = t(item ? (isBlock ? 'Edit closure' : 'Edit appointment')
+    : isBlock ? 'Close for appointments' : fromBalancedDraft || suggestionPolicy ? 'New appointment' : 'Add appointment');
 
   const durationPicker = booking && <BookingDurationPicker settings={durationSettings} duration={duration}
     disabled={searching || (suggestTimes && awaitCalendar)} onChange={changePreset} />;
@@ -427,7 +541,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   const form = <RecordForm screen={booking}
       beforeSubmit={<>{booking && phone && <BookingPhoneButton key={phone} phone={phone} />}{extraActions}</>}
       cancel={booking ? undefined : back} submit={t(item ? 'Save changes' : isBlock ? 'Save closure' : 'Book visit')}
-      disabled={searching || overlapsEvent || outstandingBuffers.length > 0 || (booking && !slot.start) || (!!opening && !canMoveSlot)
+      disabled={searching || overlapsEvent || outstandingBuffers.length > 0 || (exactOpening && !canUseOpening) || (booking && !slot.start) || (!!opening && !canMoveSlot)
         || (!isBlock && (!records.patients.length || (prefill.current && awaitCalendar)))}
       onSave={async data => {
         if (draft.kind === 'Visit' && !patient) throw new Error('Choose a patient.');
@@ -438,12 +552,16 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
         } as Appointment;
         const reasons = Object.fromEntries(kinds.map(kind => [kind, value(data, kind)]));
         if (checkSlot && !isBlock) {
-          const acknowledged = await calendar.verify(next, ignored, skipCalendarCheck, useOptimum, ignoredBuffers);
+          const acknowledged = await calendar.verify(next, ignored, !exactOpening && skipCalendarCheck, preventDeviceOverlap, exactOpening ? [] : ignoredBuffers);
           next.ignoredCalendarEventIds = acknowledged.length ? acknowledged : undefined;
         }
         const confirmedOverlaps = data.getAll('confirmedOverlap').map(String);
         try {
-          await save(current => saveAppointment(current, next, reasons, new Date(), confirmedOverlaps));
+          await save(current => {
+            const when = new Date();
+            if (exactOpening && opening && !openingIsFree(current, opening, when, calendarEvents)) throw new Error(staleOpening);
+            return saveAppointment(current, next, reasons, when, confirmedOverlaps);
+          });
         } catch (failure) {
           if (failure instanceof VisitOverlapConfirmationRequired) throw new FormWarning(failure.message);
           throw failure;
@@ -463,6 +581,8 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
       {!isBlock && <>
         <AppointmentPatientPicker records={records} patientId={patientId} suggested={suggestedPatient}
           lockReason={patientLockReason} onSelect={selectPatient} />
+        {openingControls && opening && <openingControls.Patients records={records} now={now} opening={opening}
+          patientId={patientId} onSelect={selectPatient} disabled={searching} />}
         {!records.patients.length && <p className="form-hint"><a href={path('/patients/new')}>{t('Add a patient to book their first appointment.')}</a></p>}
         {patient?.status === 'Passive' && <p className="form-hint">{t('{patient} is Passive.', { patient: patient.name })}</p>}
         {newBooking && patient?.status === 'Assigned' && <p className="form-hint">{t('Saving this booking makes the assigned patient Active.')}</p>}
@@ -474,10 +594,13 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
       <Field label={t(isBlock ? 'Title' : 'Visit title (optional)')}><input ref={titleField} name="title" defaultValue={item?.title}
         placeholder={isBlock ? undefined : t('Appointment')} required={isBlock} maxLength={255} /></Field>
       {booking ? <section className="booking-when" aria-labelledby="booking-when">
-        <h2 id="booking-when">{t(useOptimum ? 'Optimal Slot Picker' : 'When')}</h2>
+        <h2 id="booking-when">{policy?.heading ?? t(useOptimum ? 'Optimal Slot Picker' : 'When')}</h2>
         {durationPicker}
+        {openingControls && sessionEstimate && openingMinutes > 0 && sessionEstimate.durationMinutes > openingMinutes &&
+          <openingControls.DurationChoice estimate={sessionEstimate} minutes={openingMinutes} applied={exactOpening}
+            available={canUseOpening} busy={searching || awaitCalendar} onUse={useOpeningDuration} />}
         <AppointmentTimePicker slot={slot} preset={preset} label={slotLabel} duration={duration}
-          suggestions={useOptimum ? [
+          suggestions={rankOpenings ? [
             ...(ranking?.first ? [{ label: 'First availability' as const, slot: ranking.first }] : []),
             ...suggestions.filter(choice => choice.label !== 'First availability'),
           ] : suggestions}
@@ -493,10 +616,16 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
           availableBlocks={availableBlocks} now={now}
           onApply={choice => {
             chosenTime.current = true;
+            manualTime.current = true;
+            if (policy) prefill.current = false;
             if (!sameSlot(choice.slot, slot)) changeSlot(choice.slot);
+            if (choice.enteredManually && selectedDate && !fromCalendar && !fromBalancedDraft && !opening && !selectedRange) {
+              setAllowEventConfirmations(true);
+            } else if (choice.label) setAllowEventConfirmations(false);
             setPreset(choice.preset);
             setSlotLabel(choice.label);
           }} />
+        {!chosenTime.current && patientSuggestion?.notice}
         {outstandingBuffers.length > 0 && <div className="slot-feedback booking-buffer-feedback">
           <strong><WarningCircle size={19} aria-hidden /> {t('This time overlaps a calendar event buffer.')}</strong>
           <BufferConflictDetails events={selectedBuffers} minutes={bufferMinutes} />
@@ -507,8 +636,11 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
         {selectedBuffers.length > 0 && !outstandingBuffers.length && <div className="booking-buffer-applied" role="status">
           <strong><Check size={18} aria-hidden /> {t('Buffer ignored for this appointment')}</strong>
           <button className="text-button" type="button" onClick={() => {
-            changeSlot(ranking?.optimum ?? { date: slot.date, start: '', end: '' });
-            if (ranking?.optimum) setSlotLabel('Suggested · Optimum');
+            const candidate = policy?.forPatient ? patientSlot : rankedSlot;
+            const events = candidate?.date === slot.date ? currentEvents : rawCalendarEvents ?? [];
+            const usable = candidate && !calendarBufferConflicts(candidate, events, bufferMinutes).length ? candidate : undefined;
+            changeSlot(usable ?? { date: slot.date, start: '', end: '' });
+            if (usable && !policy?.forPatient) setSlotLabel(rankedLabel);
           }}>{t('Restore buffer')}</button>
         </div>}
         {!overlapsEvent && !selectedBuffers.length && adjustedSuggestions.map(affected => <div className="slot-feedback booking-buffer-feedback" key={affected.slot.date + affected.slot.start}>
@@ -570,7 +702,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
       </fieldset>}
       {(checkSlot || suggestTimes) && <AppointmentCalendarCheck calendar={calendar} slot={slot} ignored={ignored} skipCheck={skipCalendarCheck}
         onIgnore={(id, ignore) => setIgnored(previous => ignore ? [...previous, id] : previous.filter(entry => entry !== id))}
-        onSkipCheck={setSkipCalendarCheck} showClear={!booking} preventOverlap={useOptimum} />}
+        onSkipCheck={setSkipCalendarCheck} showClear={!booking} preventOverlap={preventDeviceOverlap} />}
       {!booking && suggestTimes && duration > 0 && <section aria-label={t('Suggested times')} className="appointment-suggestions">
         <strong>{t('Suggested times')}</strong>
         {awaitCalendar && <p className="muted">{t('Checking calendar availability…')}</p>}
@@ -617,10 +749,10 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   return <><PageHeader title={title} back={back} />{form}</>;
 }
 
-export function AppointmentDetail({ item, records, now, back, editLink, followUpLink, conflicts, save, saveOutcome, outcomePending, fromBookingWarning, remove, onDeleted }: {
+export function AppointmentDetail({ item, records, now, back, editLink, followUpLink, conflicts, save, saveOutcome, outcomePending, fromBookingWarning, remove, onDeleted, useDurationDefaults }: {
   item: Appointment; records: Records; now: Date; back: string; editLink: string; followUpLink: string; conflicts: ScheduleConflict[]; save: (change: RecordChange) => Promise<void>;
   saveOutcome: (change: RecordChange) => Promise<void>;
-  outcomePending: boolean; fromBookingWarning?: boolean; remove: () => Promise<void>; onDeleted: () => void;
+  outcomePending: boolean; fromBookingWarning?: boolean; remove: () => Promise<void>; onDeleted: () => void; useDurationDefaults?: boolean;
 }) {
   const patient = records.patients.find(entry => entry.id === item.patientId);
   const linked = records.notes.filter(note => note.appointmentId === item.id);
@@ -646,7 +778,8 @@ export function AppointmentDetail({ item, records, now, back, editLink, followUp
       {alerts.length > 0 && <div className="appointment-detail-alerts">{alerts.map(alert => <AlertBadge alert={alert} key={alert.id} />)}</div>}
       {item.procedure && <p><strong>{t('Procedure')}</strong> {item.procedure}</p>}
       {item.notes && <p className="preserve"><strong>{t(item.kind === 'Block' ? 'Notes' : 'Preparation notes')}</strong> {item.notes}</p>}
-      {item.kind === 'Visit' && item.nextSession && <p><strong>{t('Next session')}</strong> {item.nextSession.purpose} · {formatDuration(item.nextSession.durationMinutes)}</p>}
+      {item.kind === 'Visit' && item.nextSession && <p><strong>{t('Next session')}</strong> {item.nextSession.purpose} · {formatDuration(
+        useDurationDefaults && item.nextSession.usesDefault && patient ? patientDefaultMinutes(records, patient) : item.nextSession.durationMinutes)}</p>}
     </div>
     {item.kind === 'Visit' && <AppointmentOutcome visit={item} now={now} followUpLink={followUpLink} save={saveOutcome} />}
     {replacement && <div className="lab-appointment-replacement"><ButtonLink to={replacement} icon={CalendarPlus} secondary>

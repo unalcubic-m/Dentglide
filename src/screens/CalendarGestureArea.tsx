@@ -21,12 +21,20 @@ type CalendarPress = {
   max: number;
   timer: number;
   range?: CalendarRange;
+  resized?: boolean;
 };
 
-export function CalendarGestureArea({ previous, next, onPage, days, clockStart, clockEnd, children }: {
+type CalendarChoice = { range: CalendarRange; opening?: CalendarRange };
+
+function rangeParams(range: CalendarRange) {
+  return new URLSearchParams({ date: range.date, start: clockTime(range.start), end: clockTime(range.end), from: 'calendar' });
+}
+
+export function CalendarGestureArea({ previous, next, onPage, days, clockStart, clockEnd, bookingDuration, closureDuration, children }: {
   previous?: string; next?: string; onPage: (date: string) => void;
   days: { date: string; entries: CalendarEntry[] }[];
   clockStart: number; clockEnd: number;
+  bookingDuration: number; closureDuration?: number;
   children: (range?: CalendarRange) => ReactNode;
 }) {
   const surface = useRef<HTMLDivElement>(null);
@@ -35,7 +43,7 @@ export function CalendarGestureArea({ previous, next, onPage, days, clockStart, 
   const press = useRef<CalendarPress | undefined>(undefined);
   const claimed = useRef(false);
   const [range, setRange] = useState<CalendarRange>();
-  const [choice, setChoice] = useState<CalendarRange>();
+  const [choice, setChoice] = useState<CalendarChoice>();
 
   const cancelPress = useCallback(() => {
     const current = press.current;
@@ -47,7 +55,7 @@ export function CalendarGestureArea({ previous, next, onPage, days, clockStart, 
 
   const arm = useCallback((input: CalendarPress['input'], id: number, target: EventTarget | null, x: number, y: number) => {
     cancelPress();
-    if (!(target instanceof Element) || target.closest('.calendar-timed-entry')) return;
+    if (!(target instanceof Element) || target.closest('.calendar-timed-entry:not(.draft)')) return;
     const area = target.closest<HTMLElement>('.calendar-column-times');
     const date = area?.closest<HTMLElement>('.calendar-column')?.dataset.date;
     const day = days.find(item => item.date === date);
@@ -59,7 +67,7 @@ export function CalendarGestureArea({ previous, next, onPage, days, clockStart, 
     let min = clockStart;
     let max = Math.min(clockEnd, 1439);
     for (const entry of day.entries) {
-      if (entry.tone === 'inactive') continue;
+      if (entry.tone === 'inactive' || entry.tone === 'draft') continue;
       if (entry.start <= hit && hit < entry.end) return;
       if (entry.end <= hit) min = Math.max(min, entry.end);
       if (entry.start > hit) max = Math.min(max, entry.start);
@@ -74,14 +82,14 @@ export function CalendarGestureArea({ previous, next, onPage, days, clockStart, 
     const timer = window.setTimeout(() => {
       const current = press.current;
       if (current?.timer !== timer) return;
-      current.range = { date: day.date, start: anchor, end: Math.min(max, anchor + 30) };
+      current.range = { date: day.date, start: anchor, end: Math.min(max, anchor + bookingDuration) };
       claimed.current = true;
       if (input === 'mouse') surface.current?.setPointerCapture(id);
       setRange(current.range);
     }, calendarHoldTime);
 
     press.current = { input, id, x, y, bounds, date: day.date, anchor, min, max, timer };
-  }, [cancelPress, clockEnd, clockStart, days]);
+  }, [bookingDuration, cancelPress, clockEnd, clockStart, days]);
 
   const resize = useCallback((input: CalendarPress['input'], id: number, x: number, y: number) => {
     const current = press.current;
@@ -101,6 +109,7 @@ export function CalendarGestureArea({ previous, next, onPage, days, clockStart, 
     };
     if (nextRange.start === current.range.start && nextRange.end === current.range.end) return;
     current.range = nextRange;
+    current.resized = true;
     setRange(nextRange);
   }, [cancelPress, clockEnd, clockStart]);
 
@@ -109,7 +118,8 @@ export function CalendarGestureArea({ previous, next, onPage, days, clockStart, 
     if (!current || current.input !== input || current.id !== id) return;
     window.clearTimeout(current.timer);
     press.current = undefined;
-    if (current.range) setChoice(current.range);
+    if (!current.range) return;
+    setChoice({ range: current.range, opening: current.resized ? undefined : { ...current.range, end: current.max } });
   }, []);
 
   useEffect(() => {
@@ -175,10 +185,6 @@ export function CalendarGestureArea({ previous, next, onPage, days, clockStart, 
     onPage(date);
   }
 
-  const choiceUrl = choice && path('/appointments/new?' + new URLSearchParams({
-    date: choice.date, start: clockTime(choice.start), end: clockTime(choice.end), from: 'calendar',
-  }));
-
   return <>
     <div className="calendar-gesture-area" ref={surface}
       onPointerDown={event => {
@@ -215,13 +221,17 @@ export function CalendarGestureArea({ previous, next, onPage, days, clockStart, 
     </div>
     <dialog ref={chooser} className="calendar-range-actions" aria-labelledby="calendar-choice-heading"
       onClose={() => { setRange(undefined); setChoice(undefined); }}>
-      {choice && choiceUrl && <>
+      {choice && <>
         <header>
-          <p>{titleDate(choice.date)}</p>
-          <h2 id="calendar-choice-heading">{clockTime(choice.start)}–{clockTime(choice.end)}</h2>
+          <p>{titleDate(choice.range.date)}</p>
+          <h2 id="calendar-choice-heading">{clockTime(choice.range.start)}–{clockTime(choice.range.end)}</h2>
         </header>
-        <a href={choiceUrl} className="button"><CalendarPlusIcon size={18} aria-hidden />{t('New appointment')}</a>
-        <a href={choiceUrl + '&kind=block'} className="button secondary"><CalendarSlashIcon size={18} aria-hidden />{t('Close for appointments')}</a>
+        <a href={path('/appointments/new?' + rangeParams(choice.opening ?? choice.range) + (choice.opening ? '&opening=1' : ''))}
+          className="button"><CalendarPlusIcon size={18} aria-hidden />{t('New appointment')}</a>
+        <a href={path('/appointments/new?' + rangeParams(choice.opening && closureDuration ? {
+          ...choice.range, end: Math.min(choice.opening.end, choice.range.start + closureDuration),
+        } : choice.range) + '&kind=block')}
+          className="button secondary"><CalendarSlashIcon size={18} aria-hidden />{t('Close for appointments')}</a>
         <button type="button" className="text-button" onClick={() => chooser.current?.close()}>{t('Cancel')}</button>
       </>}
     </dialog>

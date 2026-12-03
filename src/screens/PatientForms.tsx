@@ -38,7 +38,7 @@ export function PatientForm({ patient, today, save, fromAssigned }: PatientFormP
       const fields = {
         id, name: value(data, 'name'), phone: value(data, 'phone'), email: patient ? value(data, 'email') : '',
         status, assignedOn: assignedOn || undefined, priority: value(data, 'priority') as Patient['priority'],
-        priorityNote: value(data, 'priorityNote'),
+        priorityNote: value(data, 'priorityNote'), confirmedTreatmentStartOn: value(data, 'confirmedTreatmentStartOn') || undefined,
       };
       await save(records => {
         const original = records.patients.find(item => item.id === id);
@@ -57,6 +57,8 @@ export function PatientForm({ patient, today, save, fromAssigned }: PatientFormP
         {(status === 'Assigned' || patient || assignedOn) && <Field label={t('Assignment date')}><input name="assignedOn" type="date"
           max={today} value={assignedOn} onChange={event => setAssignedOn(event.target.value)} /></Field>}
         {patient && priority}
+        {(patient || status === 'Active') && <Field label={t('Confirmed treatment start date')}><input name="confirmedTreatmentStartOn"
+          type="date" max={today} defaultValue={patient?.confirmedTreatmentStartOn} /></Field>}
       </div>
       {!patient && <><PatientAboutField />{priority}</>}
       <Field label={t('Priority note')}><textarea name="priorityNote" defaultValue={patient?.priorityNote} maxLength={20_000} /></Field>

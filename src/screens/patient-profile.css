@@ -218,6 +218,7 @@
   font-weight: 650;
 }
 .patient-next-steps .compact-row-link > svg { flex: none; margin-inline-start: auto; color: var(--accent); }
+.patient-step-edit { margin-inline-start: auto; color: var(--accent); font-size: var(--text-sm); font-weight: 650; }
 
 .patient-profile-history {
   margin: 0;
