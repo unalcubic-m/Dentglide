@@ -1,0 +1,55 @@
+.phantom-draft-summaries {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.phantom-draft-summaries th,
+.phantom-draft-summaries td {
+  padding-inline: var(--space-1);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  text-align: start;
+}
+
+.phantom-draft-summaries thead th {
+  padding-block: var(--space-2);
+  background: var(--blue-soft);
+}
+
+.phantom-draft-summaries thead th:first-child {
+  background: var(--surface-recessed);
+}
+
+.phantom-draft-summaries tbody th {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  color: var(--muted-strong);
+  font-size: var(--text-xs);
+  font-weight: 550;
+}
+
+.phantom-draft-summaries tbody td {
+  padding-bottom: var(--space-2);
+}
+
+.phantom-draft-summaries strong {
+  display: block;
+  font-size: 1.2rem;
+}
+
+.phantom-draft-summaries small {
+  display: block;
+  color: var(--muted-strong);
+  font-size: var(--text-xs);
+}
+
+.phantom-draft-summaries .button {
+  width: 100%;
+  gap: var(--space-1);
+  padding-inline: var(--space-1);
+  font-size: var(--text-sm);
+}
