@@ -22,7 +22,7 @@ import { AssignedPatientQueue, AssignmentSummary } from './screens/AssignedPatie
 import AppointmentDurations from './screens/AppointmentDurations';
 import BookingAlgorithmSettings from './screens/BookingAlgorithmSettings';
 import SessionDurationSettings from './screens/SessionDurationSettings';
-import { PlannedAppointmentForm } from './screens/PlannedAppointmentForm';
+import { PlannedAppointmentForm, type AppointmentPlanningTools } from './screens/PlannedAppointmentForm';
 import { summarizeOpenings } from './domain/opening-patients';
 import AvailabilitySettings, { CalendarBufferSettings, NotificationSettings } from './screens/AvailabilitySettings';
 import DailyLabCheck from './screens/DailyLabCheck';
@@ -66,8 +66,8 @@ export function Brand() {
   </span>;
 }
 
-export default function App({ repository, native = false, previewStatus = 'Fictional preview', dataPanel, appointmentPlanning = native }: {
-  repository: Repository; native?: boolean; previewStatus?: Message; appointmentPlanning?: boolean; dataPanel: (actions: {
+export default function App({ repository, native = false, previewStatus = 'Fictional preview', dataPanel, appointmentPlanning = native, planningTools }: {
+  repository: Repository; native?: boolean; previewStatus?: Message; appointmentPlanning?: boolean; planningTools?: AppointmentPlanningTools; dataPanel: (actions: {
     page?: string;
     refresh: () => Promise<void>; save: (change: RecordChange) => Promise<void>;
     restoreRecords: (records: Records) => Promise<void>;
@@ -104,7 +104,7 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
   const useDurationDefaults = appointmentPlanning;
   const DurationSettings = appointmentPlanning ? SessionDurationSettings : AppointmentDurations;
   const balancedDraft = useBalancedDraft(records, now, calendarAccess,
-    section === 'calendar' || showPlanningDraft || (isNewVisit && appointmentPlanning && algorithm === 'balanced'), undefined, useDurationDefaults);
+    section === 'calendar' || showPlanningDraft || (isNewVisit && appointmentPlanning && algorithm === 'balanced'), undefined, useDurationDefaults, planningTools?.adjustDraft);
   const publishing = useGoogleCalendarPublishing(native, records, today, calendarAccess);
   const upcoming = useMemo(() => records ? upcomingVisits(records, today, now) : [], [records, today, now]);
   const outstanding = useMemo(() => records ? outstandingVisits(records, now) : [], [records, now]);
@@ -295,7 +295,7 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
             fromBalancedDraft, fromCalendar: from === 'calendar', block, calendarAccess, back: appointment ? detail : appointmentBack, save,
           };
           return isNewVisit && appointmentPlanning
-            ? <PlannedAppointmentForm {...props} algorithm={algorithm} draft={balancedDraft} />
+            ? <PlannedAppointmentForm {...props} algorithm={algorithm} draft={balancedDraft} planningTools={planningTools} />
             : <AppointmentForm {...props} />;
         }
         if (appointment) return <AppointmentDetail item={appointment} records={records} now={now} back={appointmentBack} save={save}

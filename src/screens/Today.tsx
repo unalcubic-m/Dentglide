@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { CalendarBlank, CalendarPlus, CaretDown, CaretRight, Clock, ListChecks, WarningCircle } from '@phosphor-icons/react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useCalendarRead, type CalendarDateRange, type DeviceCalendarAccess } from '../components/DeviceCalendarAccess';
 import { formatDuration } from '../domain/availability';
 import { availabilityAlertDates } from '../domain/availability-settings';
@@ -75,9 +75,10 @@ function UpcomingOpenings({ records, today, readyCount, calendarAccess, fit }: {
   </details>;
 }
 
-export default function Today({ records, today, now, outstanding, calendarAccess, save, summarizeOpenings }: {
+export default function Today({ records, today, now, outstanding, calendarAccess, save, summarizeOpenings, openingList }: {
   records: Records; today: string; now: Date; outstanding: Visit[]; calendarAccess: DeviceCalendarAccess; save: (change: RecordChange) => Promise<void>;
   summarizeOpenings?: (records: Records, now: Date) => OpeningFit;
+  openingList?: ReactNode;
 }) {
   const fit = useMemo(() => summarizeOpenings?.(records, now), [summarizeOpenings, records, now]);
   const visits = agenda(records, today);
@@ -105,7 +106,7 @@ export default function Today({ records, today, now, outstanding, calendarAccess
     <PatientsToCall records={records} today={today} now={now} />
     <LabCheckShortcut records={records} today={today} />
     <OutcomeShortcut visits={outstanding} today={today} />
-    <UpcomingOpenings records={records} today={today} readyCount={ready.length} calendarAccess={calendarAccess} fit={fit} />
+    {openingList ?? <UpcomingOpenings records={records} today={today} readyCount={ready.length} calendarAccess={calendarAccess} fit={fit} />}
     <div className="today-columns">
       <div>
         <Section className="today-agenda" title={t('Today’s agenda')} action={<More to="/calendar">{t('Calendar')}</More>}>

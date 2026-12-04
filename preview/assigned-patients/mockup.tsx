@@ -1,11 +1,12 @@
 import {
-  CalendarBlank, CalendarPlus, CaretRight, ClipboardText, Flask, ListChecks, MagnifyingGlass, NotePencil,
-  Plus, ShieldCheck, SquaresFour, UserCircle, UsersThree,
+  CalendarPlus, CaretRight, Flask, MagnifyingGlass, NotePencil,
+  Plus, UserCircle, UsersThree,
 } from '@phosphor-icons/react';
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import App, { Brand } from '../../src/App';
+import App from '../../src/App';
+import { PreviewShell as Shell } from '../PreviewShell';
 import { ButtonLink, Empty, Field, navigate, newId, Options, PageHeader, path, Pill, RecordForm, Section, value } from '../../src/components/ui';
 import { labRoute } from '../../src/domain/daily-lab';
 import { formatDate, localDate } from '../../src/domain/dates';
@@ -14,7 +15,7 @@ import { patientStatuses, priorities, type Patient, type Records } from '../../s
 import { missingNextSessionsRoute, missingNextSessionsView } from '../../src/domain/next-sessions';
 import { outstandingVisits, planningCandidates, searchPatients, upcomingVisits } from '../../src/domain/workflows';
 import { getLocale, lastSeen, t } from '../../src/i18n';
-import { readRoute, restoreScrollPosition, useAppRoute, useRouteField } from '../../src/navigation';
+import { readRoute, useRouteField } from '../../src/navigation';
 import { LabReturnList } from '../../src/screens/LabReturns';
 import { Planning } from '../../src/screens/Operations';
 import PatientDetail from '../../src/screens/PatientDetail';
@@ -27,11 +28,6 @@ import PatientImportPreview from './PatientImportPreview';
 import './mockup.css';
 
 const assignedRoute = '/planning?view=assigned';
-const tabs = [
-  ['today', 'Today', SquaresFour], ['patients', 'Patients', UsersThree], ['calendar', 'Calendar', CalendarBlank],
-  ['planning', 'Planning', ListChecks], ['work', 'Work', ClipboardText],
-] as const;
-
 function text(english: string, turkish: string) { return getLocale() === 'tr' ? turkish : english; }
 function statusLabel(status: PatientStatus) { return status === 'Assigned' ? text('Assigned', 'Atanan') : t(status); }
 function queueLabel() { return text('Assigned patients', 'Atanan hastalar'); }
@@ -41,35 +37,6 @@ function AssignmentDate({ assignedOn }: { assignedOn?: string }) {
   return assignedOn
     ? <>{dateLabel()} · <time dateTime={assignedOn}>{formatDate(assignedOn, { day: 'numeric', month: 'short', year: 'numeric' })}</time></>
     : <>{text('Assignment date missing', 'Atanma tarihi girilmedi')}</>;
-}
-
-function Shell({ tab, children }: { tab: 'planning' | 'patients'; children: ReactNode }) {
-  const route = useAppRoute();
-  const main = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    restoreScrollPosition();
-    const heading = main.current?.querySelector('h1');
-    if (heading) {
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-    }
-  }, [route]);
-  return <div className="app-shell">
-    <a className="skip" href="#main-content" onClick={event => { event.preventDefault(); main.current?.focus(); }}>
-      {t('Skip to content')}
-    </a>
-    <header className="mobile-header"><Brand /><span className="device-status"><ShieldCheck aria-hidden />{t('Fictional preview')}</span></header>
-    <aside className="navigation">
-      <div className="desktop-brand"><Brand /></div>
-      <nav aria-label={t('Main navigation')}>{tabs.map(([id, label, Icon]) => <a
-        key={id} href={path('/' + id)} aria-current={tab === id ? 'page' : undefined}>
-        <Icon aria-hidden weight={tab === id ? 'fill' : 'regular'} /><span>{t(label)}</span>
-      </a>)}</nav>
-    </aside>
-    <main id="main-content" ref={main} tabIndex={-1} className="main">
-      <div className="content"><div key={route}>{children}</div></div>
-    </main>
-  </div>;
 }
 
 function ScheduleLink({ patient, from }: { patient: Patient; from?: 'planning' }) {

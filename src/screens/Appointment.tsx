@@ -63,10 +63,21 @@ export type OpeningDurationChoiceProps = {
   available: boolean; busy: boolean; onUse: () => void;
 };
 
+export type BookingTimePanelProps = {
+  records: Records; patientId: string; slot: Slot; duration: number; search: SlotSearch;
+  onSelect: (slot: Slot) => void; onBlockedChange: (blocked: boolean) => void;
+};
+
+export type BookingNavigationProps = Omit<BookingTimePanelProps, 'onBlockedChange'> & {
+  from: string; through: string; disabled: boolean;
+};
+
 export type AppointmentFormProps = {
   records: Records; item?: Appointment; selectedPatient?: string; selectedDate?: string; opening?: Slot; selectedRange?: Slot;
   today: string; now: Date; block?: boolean; calendarAccess: DeviceCalendarAccess; back: string; save: (change: RecordChange) => Promise<void>;
   fromCalendar?: boolean; fromBalancedDraft?: boolean; useDurationDefaults?: boolean;
+  renderTimePanel?: (props: BookingTimePanelProps) => ReactNode;
+  renderNavigation?: (props: BookingNavigationProps) => ReactNode;
   openingTools?: {
     Patients: ComponentType<{ records: Records; now: Date; opening: Slot; patientId: string; onSelect: (id: string) => void; disabled: boolean }>;
     DurationChoice: ComponentType<OpeningDurationChoiceProps>;
@@ -103,7 +114,7 @@ function BufferConflictDetails({ events, minutes: length }: { events: DeviceCale
 }
 
 export function AppointmentForm({ records, item, selectedPatient, selectedDate, opening, selectedRange, today, now, block, calendarAccess, back, save,
-  fromCalendar, fromBalancedDraft, suggestionPolicy, openingTools, useDurationDefaults = false }: AppointmentFormProps) {
+  fromCalendar, fromBalancedDraft, suggestionPolicy, openingTools, renderTimePanel, renderNavigation, useDurationDefaults = false }: AppointmentFormProps) {
   const isBlock = item ? item.kind === 'Block' : block;
   const booking = !isBlock;
   const newBooking = booking && !item;
@@ -165,6 +176,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   const [ignoredBuffers, setIgnoredBuffers] = useState<string[]>([]);
   const [skipCalendarCheck, setSkipCalendarCheck] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [panelBlocked, setPanelBlocked] = useState(false);
   const searchVersion = useRef(0);
   const [searchResult, setSearchResult] = useState<{ message: string; offer?: Slot }>();
   const titleField = useRef<HTMLInputElement>(null);
@@ -221,9 +233,12 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   const openingDate = opening?.date;
   const calendarFrom = openingDate ?? searchStartDate ?? today;
   const calendarThrough = openingDate ?? addDays(calendarFrom, suggestionLookaheadDays);
-  const calendar = useAppointmentCalendar(calendarAccess, suggestTimes, slot, calendarFrom, calendarThrough, bufferMinutes);
+  const patientNavigation = newBooking && !opening && patient ? renderNavigation : undefined;
+  const readFrom = patientNavigation ? today : calendarFrom;
+  const calendar = useAppointmentCalendar(calendarAccess, suggestTimes, slot, readFrom, calendarThrough, bufferMinutes);
   const rawCalendarEvents = calendar.range.state === 'ready' ? calendar.range.events : undefined;
   const calendarEvents = useMemo(() => calendarEventsWithBuffer(rawCalendarEvents, bufferMinutes), [rawCalendarEvents, bufferMinutes]);
+  const navigationSearch = useMemo(() => ({ now: appointmentSuggestionStart(now), events: calendarEvents }), [now, calendarEvents]);
   const initialCalendar = selectedDate && !opening && !searchStartDate ? calendar.current : calendar.range;
   const issues = checkSlot && (!booking || slot.start) ? assessSlot(records, slot, draft.patientId, item?.id, now) : [];
   const overlaps = issues.filter(issue => issue.confirmationKey);
@@ -494,12 +509,12 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
   const navigationEvents = calendar.current.state === 'ready' ? calendar.current.events : undefined;
   const navigationReady = calendar.current.state !== 'loading' && calendar.current.state !== 'error';
   const slotCounts = useMemo(() => {
-    if (!booking || !canMoveSlot || !navigationReady) return undefined;
+    if (patientNavigation || !booking || !canMoveSlot || !navigationReady) return undefined;
     const options = { now: opening ? now : appointmentSuggestionStart(now), excludeId: item?.id,
       events: calendarEventsWithBuffer(navigationEvents, bufferMinutes) };
     const { previous, next } = slotNeighbors(options);
     return [previous.length, next.length];
-  }, [booking, canMoveSlot, navigationReady, navigationEvents, slotNeighbors, now, opening, item?.id, bufferMinutes]);
+  }, [patientNavigation, booking, canMoveSlot, navigationReady, navigationEvents, slotNeighbors, now, opening, item?.id, bufferMinutes]);
   const firstAvailable = () => rankOpenings ? findRanked(duration, new Date()).first : findSuggestions(new Date())
     .find(suggestion => suggestion.label === 'First availability')?.slot;
   function availableBlocks(date: string, when: Date) {
@@ -538,12 +553,15 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
       }, {}, new Date()));
       navigate(back);
     }} />;
+  const showTimePanel = !!renderTimePanel && newBooking && !opening && !!patient && !!slot.start && !!slot.end;
+  const timeBlocked = showTimePanel && panelBlocked;
   const form = <RecordForm screen={booking}
       beforeSubmit={<>{booking && phone && <BookingPhoneButton key={phone} phone={phone} />}{extraActions}</>}
       cancel={booking ? undefined : back} submit={t(item ? 'Save changes' : isBlock ? 'Save closure' : 'Book visit')}
-      disabled={searching || overlapsEvent || outstandingBuffers.length > 0 || (exactOpening && !canUseOpening) || (booking && !slot.start) || (!!opening && !canMoveSlot)
+      disabled={timeBlocked || searching || overlapsEvent || outstandingBuffers.length > 0 || (exactOpening && !canUseOpening) || (booking && !slot.start) || (!!opening && !canMoveSlot)
         || (!isBlock && (!records.patients.length || (prefill.current && awaitCalendar)))}
       onSave={async data => {
+        if (timeBlocked) throw new FormWarning(t('This time is no longer suggested. Choose another time.'));
         if (draft.kind === 'Visit' && !patient) throw new Error('Choose a patient.');
         const timeError = validateBookingTime(slot);
         if (timeError) throw new Error(timeError);
@@ -625,6 +643,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
             setPreset(choice.preset);
             setSlotLabel(choice.label);
           }} />
+        {showTimePanel && renderTimePanel({ records, patientId, slot, duration, search: navigationSearch, onSelect: changeSlot, onBlockedChange: setPanelBlocked })}
         {!chosenTime.current && patientSuggestion?.notice}
         {outstandingBuffers.length > 0 && <div className="slot-feedback booking-buffer-feedback">
           <strong><WarningCircle size={19} aria-hidden /> {t('This time overlaps a calendar event buffer.')}</strong>
@@ -653,7 +672,9 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
             {t('Ignore buffer for this appointment')}
           </button>}
         </div>)}
-        <div className={opening ? 'booking-jumps same-day' : 'booking-jumps'} role="group" aria-label={t(opening ? 'Available slot navigation' : 'Available day and slot navigation')}>
+        {patientNavigation ? patientNavigation({ records, patientId, slot, duration, onSelect: changeSlot,
+          search: navigationSearch, from: readFrom, through: calendarThrough, disabled: searching || awaitCalendar || failedCalendar })
+          : <div className={opening ? 'booking-jumps same-day' : 'booking-jumps'} role="group" aria-label={t(opening ? 'Available slot navigation' : 'Available day and slot navigation')}>
           {!opening && <button type="button" aria-label={t('Previous available day')} title={t('Previous available day')}
             disabled={searching || awaitCalendar || !slot.date || slot.date <= today || duration <= 0}
             onClick={() => void moveDay(-1)}><span aria-hidden>{'<<'}</span></button>}
@@ -670,7 +691,7 @@ export function AppointmentForm({ records, item, selectedPatient, selectedDate, 
           {!opening && <button type="button" aria-label={t('Next available day')} title={t('Next available day')}
             disabled={searching || awaitCalendar || !slot.date || duration <= 0}
             onClick={() => void moveDay(1)}><span aria-hidden>{'>>'}</span></button>}
-        </div>
+        </div>}
       </section> : <>
         {procedure}
         <AppointmentTimeFields slot={slot} preset={preset} duration={duration} disabled={searching} required

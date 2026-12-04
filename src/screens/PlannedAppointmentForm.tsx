@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
-import { useBalancedDraft, type BalancedDraftState } from '../components/useBalancedDraft';
+import { useCallback, useMemo, useState, type ComponentType } from 'react';
+import { useBalancedDraft, type AdjustDraft, type BalancedDraftState } from '../components/useBalancedDraft';
 import { getLocale, t } from '../i18n';
-import { AppointmentForm, type AppointmentFormProps, type OpeningDurationChoiceProps } from './Appointment';
+import { AppointmentForm, type AppointmentFormProps, type BookingNavigationProps, type BookingTimePanelProps, type OpeningDurationChoiceProps } from './Appointment';
 import { DraftStatus } from './BalancedDraft';
 import type { BookingAlgorithm } from '../domain/model';
 import { bookingAlgorithmLabel } from './BookingAlgorithmSettings';
@@ -24,13 +24,19 @@ function OpeningDurationChoice({ estimate, minutes, applied, available, busy, on
 
 const openingTools = { Patients: OpeningPatients, DurationChoice: OpeningDurationChoice };
 
-export function PlannedAppointmentForm({ algorithm, draft, ...props }: AppointmentFormProps & {
-  algorithm: BookingAlgorithm; draft: BalancedDraftState;
+export type AppointmentPlanningTools = {
+  adjustDraft: AdjustDraft;
+  TimePanel: ComponentType<BookingTimePanelProps & { draft: BalancedDraftState }>;
+  Navigation?: ComponentType<BookingNavigationProps & { draft: BalancedDraftState }>;
+};
+
+export function PlannedAppointmentForm({ algorithm, draft, planningTools, ...props }: AppointmentFormProps & {
+  algorithm: BookingAlgorithm; draft: BalancedDraftState; planningTools?: AppointmentPlanningTools;
 }) {
   const turkish = getLocale() === 'tr';
   const [request, setRequest] = useState<{ id: string; minutes: number }>();
   const estimates = useMemo(() => request && { [request.id]: { minutes: request.minutes } }, [request]);
-  const revised = useBalancedDraft(props.records, props.now, props.calendarAccess, algorithm === 'balanced' && !!request, estimates, props.useDurationDefaults);
+  const revised = useBalancedDraft(props.records, props.now, props.calendarAccess, algorithm === 'balanced' && !!request, estimates, props.useDurationDefaults, planningTools?.adjustDraft);
   const requestDuration = useCallback((id: string, minutes?: number) => {
     setRequest(previous => {
       if (!id || minutes === undefined) return undefined;
@@ -50,8 +56,16 @@ export function PlannedAppointmentForm({ algorithm, draft, ...props }: Appointme
       ? 'Saati elle seçebilirsiniz.' : 'You can choose a time manually.'}</p> };
     return { slot };
   }
+  function draftFor(patientId: string, duration: number) {
+    return request?.id === patientId && request.minutes === duration ? revised : draft;
+  }
+  const Navigation = planningTools?.Navigation;
   return <AppointmentForm {...props}
     openingTools={openingTools}
+    renderTimePanel={planningTools && (panel => <planningTools.TimePanel key={panel.patientId} {...panel}
+      draft={draftFor(panel.patientId, panel.duration)} />)}
+    renderNavigation={Navigation && (nav => <Navigation key={nav.patientId + ':' + nav.duration} {...nav}
+      draft={draftFor(nav.patientId, nav.duration)} />)}
     selectedRange={props.fromBalancedDraft ? undefined : props.selectedRange}
     selectedDate={props.fromBalancedDraft ? undefined : props.selectedDate}
     suggestionPolicy={{ heading: bookingAlgorithmLabel(algorithm), preferFirst: algorithm === 'first',
