@@ -5,6 +5,8 @@ import { AppointmentForm, type AppointmentFormProps, type BookingNavigationProps
 import { DraftStatus } from './BalancedDraft';
 import type { BookingAlgorithm } from '../domain/model';
 import { bookingAlgorithmLabel } from './BookingAlgorithmSettings';
+import PatientCallPanel from './PatientCallPanel';
+import PatientTimeNavigation from './PatientTimeNavigation';
 import { OpeningPatients } from './OpeningPatients';
 
 function OpeningDurationChoice({ estimate, minutes, applied, available, busy, onUse }: OpeningDurationChoiceProps) {
@@ -25,9 +27,13 @@ function OpeningDurationChoice({ estimate, minutes, applied, available, busy, on
 const openingTools = { Patients: OpeningPatients, DurationChoice: OpeningDurationChoice };
 
 export type AppointmentPlanningTools = {
-  adjustDraft: AdjustDraft;
-  TimePanel: ComponentType<BookingTimePanelProps & { draft: BalancedDraftState }>;
+  adjustDraft?: AdjustDraft;
+  TimePanel: ComponentType<BookingTimePanelProps & { draft: BalancedDraftState; save: AppointmentFormProps['save'] }>;
   Navigation?: ComponentType<BookingNavigationProps & { draft: BalancedDraftState }>;
+};
+
+export const patientCallPlanningTools: AppointmentPlanningTools = {
+  TimePanel: PatientCallPanel, Navigation: PatientTimeNavigation,
 };
 
 export function PlannedAppointmentForm({ algorithm, draft, planningTools, ...props }: AppointmentFormProps & {
@@ -61,8 +67,8 @@ export function PlannedAppointmentForm({ algorithm, draft, planningTools, ...pro
   }
   const Navigation = planningTools?.Navigation;
   return <AppointmentForm {...props}
-    openingTools={openingTools}
-    renderTimePanel={planningTools && (panel => <planningTools.TimePanel key={panel.patientId} {...panel}
+    openingTools={openingTools} protectAssignedBookings={planningTools === patientCallPlanningTools}
+    renderTimePanel={planningTools && (panel => <planningTools.TimePanel key={panel.patientId} {...panel} save={props.save}
       draft={draftFor(panel.patientId, panel.duration)} />)}
     renderNavigation={Navigation && (nav => <Navigation key={nav.patientId + ':' + nav.duration} {...nav}
       draft={draftFor(nav.patientId, nav.duration)} />)}

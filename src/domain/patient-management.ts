@@ -76,6 +76,7 @@ export function deletePatient(records: Records, patientId: string): Records {
   return {
     ...records,
     patients: records.patients.filter(patient => patient.id !== patientId),
+    patientDeclines: (records.patientDeclines ?? []).filter(belongsToAnotherPatient),
     appointments: records.appointments.filter(belongsToAnotherPatient),
     notes: records.notes.filter(belongsToAnotherPatient),
     treatments: records.treatments.filter(belongsToAnotherPatient),

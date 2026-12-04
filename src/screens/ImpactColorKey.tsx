@@ -1,10 +1,10 @@
 import { CalendarDots, CalendarSlash, Check, ClockClockwise, ClockCounterClockwise, Swatches, X } from '@phosphor-icons/react';
 import { useId, useRef } from 'react';
-import { t } from '../../src/i18n';
+import { t } from '../i18n';
 
 export const impactKey = {
   unchanged: { Icon: Check, tr: ['Turkuaz', 'Saatler korunur.'], en: ['Teal', 'Draft times stay the same.'] },
-  earlier: { Icon: ClockCounterClockwise, tr: ['Mavi', 'Aynı gün öne alınır.'], en: ['Blue', 'Earlier on the same day.'] },
+  earlier: { Icon: ClockCounterClockwise, tr: ['Mavi', 'Daha erken bir saat veya güne alınır.'], en: ['Blue', 'Moves to an earlier time or day.'] },
   'same-day': { Icon: ClockClockwise, tr: ['Kehribar', 'Aynı gün daha geçe kayar.'], en: ['Amber', 'Later on the same day.'] },
   'later-day': { Icon: CalendarDots, tr: ['Mor', 'Daha sonraki bir güne kayar.'], en: ['Violet', 'Moves to a later day.'] },
   unscheduled: { Icon: CalendarSlash, tr: ['Pembe', 'Aranan dönemde yeni saat bulunamaz.'], en: ['Rose', 'No replacement within the search period.'] },

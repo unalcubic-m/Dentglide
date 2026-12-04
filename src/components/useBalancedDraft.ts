@@ -4,11 +4,15 @@ import type { CalendarPlan, Estimates } from '../domain/draft-plan';
 import { localTimestamp } from '../domain/device-calendar';
 import { clockTime, localDate } from '../domain/dates';
 import type { Records } from '../domain/model';
+import { compareBookingDrafts, recordsWithProposedVisit } from '../domain/booking-forecast';
 import { calendarCheckedDraft, type CalendarNotice } from '../platform/calendar-checked-draft';
+import { readCalendar } from '../storage/device-calendar';
 import type { DeviceCalendarAccess } from './DeviceCalendarAccess';
+import { forecastQueue } from './useCallForecasts';
 
 export type BalancedDraftState = {
   status: 'loading' | 'ready' | 'error'; plan?: CalendarPlan; calendarNotice?: CalendarNotice; retry: () => void;
+  forecasts?: ReturnType<typeof forecastQueue>;
 };
 export type AdjustDraft = (records: Records, plan: CalendarPlan) => CalendarPlan;
 
@@ -54,6 +58,18 @@ export function useBalancedDraft(records: Records | undefined, now: Date, access
   // The projected slots start tomorrow. Within today only a visit crossing its end can affect eligibility.
   const request = useMemo(() => ({ records, estimates, useDurationDefaults, now: new Date(localTimestamp(today, lastEnd)), native: access.enabled }),
     [records, estimates, useDurationDefaults, today, lastEnd, access.enabled, access.revision, attempt]);
+  const read = useMemo(() => {
+    const ranges = new Map<string, ReturnType<typeof readCalendar>>();
+    return (from: string, through: string) => {
+      const key = from + '/' + through;
+      const cached = ranges.get(key);
+      if (cached) return cached;
+      const pending = readCalendar(from, through);
+      ranges.set(key, pending);
+      void pending.then(result => { if (result.state === 'error') ranges.delete(key); }, () => ranges.delete(key));
+      return pending;
+    };
+  }, [request]);
   const [saved, setSaved] = useState<{ request: typeof request; state: Omit<BalancedDraftState, 'retry'> }>();
   const snapshot = saved?.request === request ? saved.state : undefined;
   const finished = !!snapshot;
@@ -63,14 +79,27 @@ export function useBalancedDraft(records: Records | undefined, now: Date, access
     const controller = new AbortController();
     const { signal } = controller;
     void calendarCheckedDraft({ records: request.records, now: request.now, estimates: request.estimates, useDurationDefaults: request.useDurationDefaults }, request.native, signal,
-      input => calculateInWorker(input, signal)).then(({ plan, notice }) => {
+      input => calculateInWorker(input, signal), read).then(({ plan, notice }) => {
       if (!signal.aborted) setSaved({ request, state: { status: 'ready', plan, calendarNotice: notice } });
     }).catch(() => {
       if (!signal.aborted) setSaved({ request, state: { status: 'error' } });
     });
     return () => controller.abort();
-  }, [enabled, request, access.ready, finished]);
+  }, [enabled, request, access.ready, finished, read]);
   const plan = snapshot?.plan;
   const adjusted = useMemo(() => records && plan && adjustDraft ? adjustDraft(records, plan) : plan, [records, plan, adjustDraft]);
-  return { ...(snapshot ?? { status: 'loading' as const }), plan: adjusted, retry };
+  const forecasts = useMemo(() => {
+    const existing = request.records;
+    if (!enabled || !adjusted || !existing) return;
+    return forecastQueue(existing, async (patientId, slot, signal) => {
+      if (!adjusted.groups.ready.some(e => e.patient.id !== patientId && e.suggestion)) {
+        return compareBookingDrafts(adjusted, adjusted, patientId);
+      }
+      const proposed = recordsWithProposedVisit(existing, patientId, slot);
+      const { plan: booked } = await calendarCheckedDraft({ records: proposed, now: request.now, estimates: request.estimates,
+        useDurationDefaults: request.useDurationDefaults }, request.native, signal, input => calculateInWorker(input, signal), read);
+      return compareBookingDrafts(adjusted, booked, patientId);
+    });
+  }, [enabled, adjusted, request, read]);
+  return { ...(snapshot ?? { status: 'loading' as const }), plan: adjusted, forecasts, retry };
 }

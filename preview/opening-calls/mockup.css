@@ -155,34 +155,6 @@ select.call-choice { border: 1px solid var(--border); background: var(--surface)
 .call-primary, .call-actions > :only-child { grid-column: 1 / -1; }
 .call-primary { background: var(--accent); color: var(--on-accent); }
 .call-secondary { background: var(--surface); border-color: var(--control-border); color: var(--muted-strong); }
-.call-hold {
-  position: relative;
-  display: grid;
-  align-content: center;
-  gap: .15rem;
-  overflow: hidden;
-  background: var(--red);
-  color: white;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: pan-y;
-}
-.call-hold[data-full='true'] { grid-column: 1 / -1; }
-.call-hold small { color: inherit; font-size: var(--text-xs); font-weight: 500; }
-.call-hold::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: .2rem;
-  background: currentColor;
-  transform: scaleX(0);
-  transform-origin: left;
-}
-.call-hold[data-phase='holding']::after { transform: scaleX(1); transition: transform 1s linear; }
-.call-hold[data-phase='ready']::after { transform: scaleX(1); }
-@media (prefers-reduced-motion: reduce) {
-  .call-hold[data-phase='holding']::after { transform: scaleX(0); transition: none; }
-}
 .call-feedback button, .call-tools button { background: transparent; color: var(--accent); }
 .call-primary:active:not(:disabled) { background: var(--accent-hover); }
 .call-secondary:active:not(:disabled), .call-feedback button:active:not(:disabled), .call-tools button:active:not(:disabled) { background: var(--blue-soft); }

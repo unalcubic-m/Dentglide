@@ -1,13 +1,16 @@
-import { t } from '../i18n';
+import { getLocale, t } from '../i18n';
 import { CalendarBlank, CalendarPlus, CaretDown, CaretRight, Clock, ListChecks, WarningCircle } from '@phosphor-icons/react';
 import { useMemo, type ReactNode } from 'react';
 import { useCalendarRead, type CalendarDateRange, type DeviceCalendarAccess } from '../components/DeviceCalendarAccess';
 import { formatDuration } from '../domain/availability';
 import { availabilityAlertDates } from '../domain/availability-settings';
 import { getBookingDurations } from '../domain/booking-durations';
+import { calendarEventsWithBuffer, eventBufferFor } from '../domain/calendar-event-buffer';
+import { availablePatients } from '../domain/opening-patients';
+import { declinesByPatient, fitsOpening } from './opening-call-windows';
 import { addDays, daysBetween, formatDate, titleDate } from '../domain/dates';
 import type { RecordChange, Records, Visit } from '../domain/model';
-import { agenda, appointmentOpeningsOn, openTasks, planningCandidates, responseReviews, upcomingVisits } from '../domain/workflows';
+import { agenda, appointmentOpeningsOn, freeAppointmentWindows, openTasks, planningCandidates, responseReviews, upcomingVisits } from '../domain/workflows';
 import { AgendaEmpty, Empty, More, NewVisitLink, PageHeader, path, Pill, Section, VisitList } from '../components/ui';
 import { FollowUpList } from '../components/FollowUpList';
 import { OutcomeShortcut } from './AppointmentOutcomes';
@@ -17,56 +20,71 @@ import { AppointmentsToReview, PatientsToCall } from './TodayFollowUp';
 
 type OpeningFit = { shortestPatientMinutes: number; summary: (duration: number) => string };
 
-function UpcomingOpenings({ records, today, readyCount, calendarAccess, fit }: {
-  records: Records; today: string; readyCount: number; calendarAccess: DeviceCalendarAccess; fit?: OpeningFit;
+function UpcomingOpenings({ records, today, now, readyCount, calendarAccess, fit, merged }: {
+  records: Records; today: string; now: Date; readyCount: number; calendarAccess: DeviceCalendarAccess; fit?: OpeningFit; merged: boolean;
 }) {
-  const dates = useMemo(() => availabilityAlertDates(records, today), [records, today]);
+  const dates = useMemo(() => merged ? [today, ...availabilityAlertDates(records, today)] : availabilityAlertDates(records, today),
+    [records, today, merged]);
+  const buffer = eventBufferFor(records);
+  const bufferMinutes = merged && buffer.enabled ? buffer.minutes : 0;
   const ranges = useMemo(() => {
     const batches: CalendarDateRange[] = [];
     for (const date of dates) {
       const batch = batches.at(-1);
       // Android calendar reads are limited to 136 days, including both endpoints.
-      if (batch && daysBetween(batch.from, date) < 135) batch.through = date;
-      else batches.push({ from: date, through: date });
+      const through = bufferMinutes ? addDays(date, 1) : date;
+      if (batch && daysBetween(batch.from, through) < 135) batch.through = through;
+      else batches.push({ from: date, through });
     }
     return batches;
-  }, [dates]);
+  }, [dates, bufferMinutes]);
   const calendar = useCalendarRead(calendarAccess, ranges);
+  const patients = useMemo(() => merged ? availablePatients(records, now) : [], [merged, records, now]);
+  const byPatient = useMemo(() => declinesByPatient(merged ? records.patientDeclines : []), [merged, records.patientDeclines]);
+  const events = useMemo(() => calendarEventsWithBuffer(calendar.state === 'ready' ? calendar.events : undefined, bufferMinutes),
+    [calendar, bufferMinutes]);
+  const openings = useMemo(() => dates.flatMap(date => merged
+    ? freeAppointmentWindows(records, date, { now, events }).filter(slot => slot.duration >= Math.min(60, fit?.shortestPatientMinutes ?? 60))
+    : appointmentOpeningsOn(records, date, events, fit?.shortestPatientMinutes)), [dates, merged, records, now, events, fit]);
   if (calendar.state === 'loading' || calendar.state === 'error') return null;
-
-  const openings = dates.flatMap(date => appointmentOpeningsOn(records, date, calendar.state === 'ready' ? calendar.events : [], fit?.shortestPatientMinutes));
   const first = openings[0];
-  if (!first) return null;
+  if (!first && !merged) return null;
 
   const tomorrow = addDays(today, 1);
-  const dateLabel = (date: string) => date === tomorrow ? t('Tomorrow') : formatDate(date, { weekday: 'short', month: 'short', day: 'numeric' });
+  const dateLabel = (date: string) => date === today ? t('Today') : date === tomorrow ? t('Tomorrow') : formatDate(date, { weekday: 'short', month: 'short', day: 'numeric' });
+  const tr = getLocale() === 'tr';
   const visitDurations = getBookingDurations(records).presets;
-  return <details className="panel today-openings">
+  return <details className={'panel today-openings' + (merged ? ' unified-openings' : '')} open={merged || undefined}>
     <summary>
       <span className="opening-icon"><CalendarPlus aria-hidden size={20} /></span>
       <span>
-        <strong>{first.date === tomorrow
+        <strong>{merged ? (tr ? 'Randevu boşlukları' : 'Appointment openings') : first.date === tomorrow
           ? t('{duration} open tomorrow', { duration: formatDuration(first.duration) })
           : t('{duration} open · {date}', { duration: formatDuration(first.duration), date: dateLabel(first.date) })}</strong>
-        <small>{first.start}–{first.end}{fit ? <> · {fit.summary(first.duration)}</> : readyCount > 0 && <> · {t(readyCount === 1
-          ? '{count} patient ready to book' : '{count} patients ready to book', { count: readyCount })}</>}</small>
+        {first && <small>{merged && <>{dateLabel(first.date)} · </>}{first.start}–{first.end}{!merged && (fit ? <> · {fit.summary(first.duration)}</> : readyCount > 0 && <> · {t(readyCount === 1
+          ? '{count} patient ready to book' : '{count} patients ready to book', { count: readyCount })}</>)}</small>}
       </span>
       <CaretDown className="opening-caret" aria-hidden size={16} />
     </summary>
     <ul aria-label={t('Upcoming appointment openings')}>
-      {openings.map(({ date, start, end, duration }) => {
+      {openings.map(window => {
+        const { date, start, end, duration } = window;
         const fits = visitDurations.filter(length => length <= duration).map(formatDuration).join(' / ');
+        const count = merged ? patients.filter(row => fitsOpening(window, row.minutes, byPatient.get(row.patient.id) ?? [])).length : 0;
         return <li key={`${date}-${start}`}>
           <a className="small-row" href={path(`/appointments/new?from=today&date=${date}&start=${start}&end=${end}`)}>
             <span><strong>{dateLabel(date)} · {start}–{end}</strong>
-              {fit && <small>{fit.summary(duration)}</small>}
-              {fits && <small>{t('Fits {duration}', { duration: fits })}</small>}</span>
+              {merged ? <small>{tr ? `Süresi ve müsaitliği uyan ${count} hasta`
+                : `${count} ${count === 1 ? 'patient fits' : 'patients fit'} at the estimated duration`}</small>
+                : <>{fit && <small>{fit.summary(duration)}</small>}
+                  {fits && <small>{t('Fits {duration}', { duration: fits })}</small>}</>}</span>
             <Pill tone="green">{formatDuration(duration)}</Pill>
             <CaretRight aria-hidden />
           </a>
         </li>;
       })}
     </ul>
+    {!first && <Empty>{tr ? 'Bu tarihlerde boşluk yok.' : 'No openings on these dates.'}</Empty>}
     <div className="opening-actions">
       <More to="/planning">{t('View ready-to-book patients')}</More>
       <More to="/data/availability?from=today">{t('Settings')}</More>
@@ -75,10 +93,11 @@ function UpcomingOpenings({ records, today, readyCount, calendarAccess, fit }: {
   </details>;
 }
 
-export default function Today({ records, today, now, outstanding, calendarAccess, save, summarizeOpenings, openingList }: {
+export default function Today({ records, today, now, outstanding, calendarAccess, save, summarizeOpenings, openingList, mergedOpenings = false }: {
   records: Records; today: string; now: Date; outstanding: Visit[]; calendarAccess: DeviceCalendarAccess; save: (change: RecordChange) => Promise<void>;
   summarizeOpenings?: (records: Records, now: Date) => OpeningFit;
   openingList?: ReactNode;
+  mergedOpenings?: boolean;
 }) {
   const fit = useMemo(() => summarizeOpenings?.(records, now), [summarizeOpenings, records, now]);
   const visits = agenda(records, today);
@@ -106,7 +125,7 @@ export default function Today({ records, today, now, outstanding, calendarAccess
     <PatientsToCall records={records} today={today} now={now} />
     <LabCheckShortcut records={records} today={today} />
     <OutcomeShortcut visits={outstanding} today={today} />
-    {openingList ?? <UpcomingOpenings records={records} today={today} readyCount={ready.length} calendarAccess={calendarAccess} fit={fit} />}
+    {openingList ?? <UpcomingOpenings records={records} today={today} now={now} readyCount={ready.length} calendarAccess={calendarAccess} fit={fit} merged={mergedOpenings} />}
     <div className="today-columns">
       <div>
         <Section className="today-agenda" title={t('Today’s agenda')} action={<More to="/calendar">{t('Calendar')}</More>}>

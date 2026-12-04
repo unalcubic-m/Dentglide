@@ -52,6 +52,9 @@ The preview seeds fictional records and stores edits in the browser. Use the gea
 
 ## Workflow choices
 
+- Open an appointment opening from **Today** or **Calendar** to call ready Active patients and then Assigned patients whose estimated visit fits. Booking part of a longer opening leaves the rest available.
+- During a call, **Unavailable at this time** applies to that patient and interval. **Unavailable that day** excludes the whole date. Planning and opening suggestions share these answers. Use **Undo** to correct the latest response.
+- On the appointment form the arrows show eligible times and days and remember the last eligible time viewed on each date. **Color key** explains how an offer would affect other Active patients’ draft times. An Assigned offer that pushes a draft beyond the day requires a one-second hold and release. Save the appointment separately once the patient accepts.
 - Closing a treatment records its closure date and optional note. Active and Passive are set on the patient’s own edit form. Passive records stay searchable, and manual booking shows the Passive status.
 - Assigned patients wait in **Planning → Assigned patients** until their first appointment is saved. The optional **Assignment date** is the date the hospital assigned the patient. The queue puts earlier assignments first and undated patients last. Saving a booking moves the patient to Active and keeps their assignment date.
 - **Planning → Balanced draft** suggests provisional times for Active patients using their last completed visit and urgency. Treatment start dates enter the ranking once all relevant dates are confirmed. The next working day gives first choice to patients who can already book. Lab and task blockers can reserve time on later days. Tap a suggestion to open a prefilled appointment.

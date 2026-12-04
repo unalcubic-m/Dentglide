@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added availability-aware appointment calls on Android. Today and Calendar share opening selection, patient refusals carry through to Planning, and dated arrows show the expected impact on other Active patients. A color key explains the five outcomes.
 - Renamed AkiSync Go to **Dentglide** in the Android launcher, app, and browser preview in English and Turkish.
 - Added the Abstract D mark to the adaptive launcher icon, themed icon, splash screen, and reminder notifications.
 - Retained the Android application ID, record storage, backup formats, and calendar publishing identifiers so existing installations can carry their data and settings forward.

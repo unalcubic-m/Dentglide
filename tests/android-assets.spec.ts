@@ -290,8 +290,10 @@ test('Android booking settings persist and a short opening can use a one-visit o
 
   await page.goto('https://localhost/#/today');
   const openings = page.locator('details.today-openings');
-  await openings.locator('summary').click();
   await openings.getByRole('link', { name: /08:30–09:45.*1 patient fits/ }).click();
+  await expect(page.getByRole('heading', { name: 'Fill opening' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Suggested patients' })).toContainText('ASPEN');
+  await page.getByRole('link', { name: 'Open appointment form' }).click();
   const suggestions = page.getByRole('region', { name: 'Suggested patients' });
   await expect(suggestions).toContainText('ASPEN');
   await expect(suggestions).toContainText('45 min');
@@ -308,6 +310,100 @@ test('Android booking settings persist and a short opening can use a one-visit o
   }));
   expect(saved.patients[0].initialNextSession?.durationMinutes).toBe(120);
   expect(saved.bookingDurations).toMatchObject({ defaultMinutes: 100, firstVisitMinutes: 45 });
+  expect(unexpected).toEqual([]);
+});
+
+test('Android opening calls share refusals and guard an assigned offer before a booking and undo', async ({ page }) => {
+  const unexpected = await mockAndroidBridge(page);
+  const records = emptyRecords();
+  const sample = fictionalRecords().patients[0];
+  records.patients = ['ADA', 'BEA', 'CY'].map((name, i) => ({ ...sample, name, id: name.toLowerCase(),
+    status: i < 2 ? 'Active' : 'Assigned', createdOn: '2026-10-01', confirmedTreatmentStartOn: `2026-10-0${i + 1}`,
+    assignedOn: i === 2 ? '2026-10-03' : undefined,
+    initialNextSession: { purpose: 'Trial visit', durationMinutes: 30 },
+  }));
+  records.workingHours = [];
+  const date = '2026-11-24';
+  records.hoursOverrides = [date, '2026-11-25'].map(day => ({ date: day, windows: [{ start: '09:00', end: '10:00' }] }));
+  const folder = 'Documents/Opening-call-trial';
+  await page.addInitScript(({ folder, records }) => {
+    if (localStorage.getItem('mock-folder')) return;
+    localStorage.setItem('akisync-language', 'en');
+    localStorage.setItem('mock-folder', JSON.stringify(folder));
+    localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(records) }));
+    localStorage.setItem('mock-calendar-access', 'true');
+  }, { folder, records });
+  const read = () => page.evaluate((f): Records => JSON.parse(JSON.parse(localStorage.getItem('mock-sqlite-' + f)!).records), folder);
+  await page.goto('https://localhost/#/today');
+  await page.locator('details.today-openings').getByRole('link', { name: /Tomorrow · 09:00–10:00/ }).click();
+  const queue = page.getByRole('region', { name: 'Suggested patients' });
+  await expect(queue.getByRole('heading', { name: 'ADA' })).toBeVisible();
+  await queue.getByRole('button', { name: /Next patient/ }).click();
+  await expect(queue.getByRole('heading', { name: 'BEA' })).toBeVisible();
+  await queue.getByRole('button', { name: /Previous patient/ }).click();
+  expect((await read()).patientDeclines ?? []).toEqual([]);
+  await queue.getByRole('button', { name: 'Unavailable at this time' }).click();
+  await expect.poll(async () => (await read()).patientDeclines).toEqual([{ patientId: 'ada', date, start: '09:00', end: '09:30' }]);
+  await expect(queue.getByRole('button', { name: 'Offer 09:30' })).toBeVisible();
+  await page.reload();
+  await expect(queue).toContainText('09:00–09:30');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(async () => (await read()).patientDeclines).toEqual([]);
+  await queue.getByRole('combobox', { name: 'Choose a patient from the list' }).selectOption('cy');
+  const guarded = queue.getByRole('button', { name: /^Offer / });
+  await expect(queue).toContainText('later day');
+  await guarded.click();
+  await expect(queue.getByRole('button', { name: 'Save appointment' })).toHaveCount(0);
+  await guarded.focus();
+  await page.keyboard.down('Space');
+  await expect(guarded).toContainText('Release', { timeout: 4000 });
+  await page.keyboard.up('Space');
+  expect((await read()).appointments).toHaveLength(0);
+  await queue.getByRole('button', { name: 'Save appointment' }).click();
+  await expect(page.getByRole('heading', { name: 'Remaining openings' })).toBeVisible();
+  expect((await read()).patients.find(p => p.id === 'cy')?.status).toBe('Active');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(async () => (await read()).appointments.length).toBe(0);
+  expect((await read()).patients.find(p => p.id === 'cy')?.status).toBe('Assigned');
+
+  await page.getByRole('link', { name: 'Open appointment form' }).click();
+  await page.getByRole('combobox', { name: 'Choose a patient from the list' }).selectOption('cy');
+  const offer = page.getByRole('button', { name: /^Offer 09:00/ });
+  const book = page.getByRole('button', { name: 'Book visit' });
+  async function holdOffer() {
+    await expect(book).toBeDisabled();
+    await offer.click();
+    await expect(book).toBeDisabled();
+    await offer.focus();
+    await page.keyboard.down('Space');
+    await expect(offer).toContainText('Release');
+    await page.keyboard.up('Space');
+    await expect(book).toBeEnabled();
+  }
+  await holdOffer();
+  // A provider changed a possible replacement on the next day without sending a notification.
+  await page.evaluate(() => localStorage.setItem('mock-calendar-events', JSON.stringify([{
+    id: 'late-change', eventId: 'late-change', ignored: false, title: 'Meeting', calendar: 'Test', allDay: false,
+    begin: Date.parse('2026-11-25T09:00:00+03:00'), end: Date.parse('2026-11-25T09:30:00+03:00'),
+  }])));
+  await book.click();
+  await expect(page.getByRole('alert')).toContainText('no longer suggested');
+  expect((await read()).appointments).toHaveLength(0);
+  await holdOffer();
+  // A write from outside this form invalidates its previous impact decision too.
+  await page.evaluate(folder => {
+    const key = 'mock-sqlite-' + folder;
+    const row = JSON.parse(localStorage.getItem(key)!);
+    const data: Records = JSON.parse(row.records);
+    data.patients.find(p => p.id === 'cy')!.summary = 'Updated during the call';
+    localStorage.setItem(key, JSON.stringify({ revision: row.revision + 1, records: JSON.stringify(data) }));
+  }, folder);
+  await book.click();
+  await expect(book).toBeDisabled();
+  expect((await read()).appointments).toHaveLength(0);
+  await holdOffer();
+  await book.click();
+  await expect.poll(async () => (await read()).appointments.some(a => a.patientId === 'cy' && a.start === '09:00')).toBe(true);
   expect(unexpected).toEqual([]);
 });
 
@@ -992,4 +1088,50 @@ test('Android saves assignment dates and activates on booking or an explicit lab
     expect(saved.waits).toContainEqual(expect.objectContaining({ patientId: id, status: 'Resolved' }));
   }
   expect(unexpected).toEqual([]);
+});
+
+test('Android appointment calls remember per-day times and share persistent patient refusals', async ({ page }) => {
+  const external = await mockAndroidBridge(page);
+  const records = emptyRecords();
+  const folder = 'Documents/Availability-call-test';
+  const sample = fictionalRecords().patients[0];
+  records.patients = [{ ...sample, id: 'lara', name: 'LARA TEST', status: 'Active',
+    initialNextSession: { purpose: 'Review', durationMinutes: 30 } }];
+  records.workingHours = [];
+  records.hoursOverrides = ['2026-11-24', '2026-11-25'].map(date => ({ date, windows: [{ start: '09:00', end: '11:00' }] }));
+  await page.addInitScript(({ folder, records }) => {
+    if (localStorage.getItem('mock-folder')) return;
+    localStorage.setItem('mock-folder', JSON.stringify(folder));
+    localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(records) }));
+    localStorage.setItem('mock-calendar-access', 'true');
+    localStorage.setItem('akisync-language', 'en');
+  }, { folder, records });
+  const stored = () => page.evaluate(key => JSON.parse(JSON.parse(localStorage.getItem(key)!).records) as Records, 'mock-sqlite-' + folder);
+  await page.context().setOffline(true);
+  await page.goto('https://localhost/#/planning');
+  await page.locator('a.draft-slot-link[href*="patient=lara"]').click();
+  await expectBookingTime(page, '2026-11-24', '09:00–09:30');
+  const arrows = page.getByRole('group', { name: 'Available day and slot navigation' });
+  await arrows.getByRole('button', { name: /^Next slot/ }).click();
+  await expectBookingTime(page, '2026-11-24', '09:30–10:00');
+  await arrows.getByRole('button', { name: /^Next available day/ }).click();
+  await arrows.getByRole('button', { name: /^Previous available day/ }).click();
+  await expectBookingTime(page, '2026-11-24', '09:30–10:00');
+  await page.getByRole('button', { name: 'Color key' }).click();
+  await expect(page.getByRole('dialog', { name: 'Color key' }).getByRole('listitem')).toHaveCount(5);
+  await page.keyboard.press('Escape');
+  expect((await stored()).patientDeclines).toEqual([]);
+  await page.getByRole('button', { name: 'Unavailable at this time' }).click();
+  await expect.poll(async () => (await stored()).patientDeclines).toEqual([
+    { patientId: 'lara', date: '2026-11-24', start: '09:30', end: '10:00' },
+  ]);
+  await page.getByRole('button', { name: 'Unavailable that day' }).click();
+  await page.getByRole('button', { name: 'Offer 09:00' }).click();
+  await expectBookingTime(page, '2026-11-25', '09:00–09:30');
+  await page.reload();
+  await expectBookingTime(page, '2026-11-25', '09:00–09:30');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(async () => (await stored()).patientDeclines).toHaveLength(1);
+  expect((await stored()).appointments).toHaveLength(0);
+  expect(external).toEqual([]);
 });

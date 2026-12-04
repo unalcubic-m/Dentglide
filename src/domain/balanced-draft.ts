@@ -3,6 +3,7 @@ import { confirmedReviewDates } from './draft-review-dates';
 import { preparePlan, planReferenceDate, usesFillWindow, type CalendarPlan, type Estimates, type PlanEntry } from './draft-plan';
 import { draftScores, movableActiveOrder, projectedGap, requiredDelay, scheduledActiveSlots } from './draft-scoring';
 import type { Records } from './model';
+import { reviseCallDraft } from './call-suggestions';
 
 export type BalancedDraftInput = { records: Records; now: Date; events?: DeviceCalendarEvent[]; estimates?: Estimates; useDurationDefaults?: boolean };
 export type BalancedDraftResult = { plan: CalendarPlan; exhaustive: boolean; orders: number };
@@ -144,5 +145,7 @@ export function computeBalancedDraft(input: BalancedDraftInput, onInitial?: (pla
   }
   if (exhaustive) visitPermutations([...original], 0, evaluate);
   else improveQueue(original, entries, () => bestOrder, () => build(bestOrder, bestEarly), evaluate);
-  return { plan: build(bestOrder, bestEarly), exhaustive, orders: checked };
+  const plan = reviseCallDraft(input.records, input.records.patientDeclines ?? [], build(bestOrder, bestEarly),
+    { now: input.now, events: input.events });
+  return { plan, exhaustive, orders: checked };
 }

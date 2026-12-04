@@ -873,6 +873,7 @@ export const turkish = {
   'This opening is too short for a {duration} visit. Choose a shorter duration or another opening.': 'Bu boşluk {duration} süren bir randevu için kısa. Daha kısa bir süre veya başka bir boşluk seçin.',
   'This page or record could not be found.': 'Bu sayfa veya kayıt bulunamadı.',
   'This patient is already unavailable.': 'Bu hasta artık mevcut değil.',
+  'This patient declined this time. Choose another time.': 'Hasta bu saatte uygun değil. Başka bir saat seçin.',
   'This permanently deletes {patient} and their appointments, encounter notes, treatments, alerts, tasks, and expected responses.': '{patient} ve bu hastaya bağlı randevular, görüşme notları, tedaviler, uyarılar, görevler ve beklenen yanıtlar kalıcı olarak silinir.',
   'This preview stores fictional records in this browser. Resetting removes edits made in this preview.': 'Bu önizlemedeki örnek kayıtlar tarayıcınızda saklanır. Sıfırladığınızda önizlemede yaptığınız değişiklikler silinir.',
   'This slot is outside working hours.': 'Bu saat çalışma saatleri dışında.',

@@ -5,6 +5,7 @@ import { addDays, daysBetween, localDate, minutes, clockTime } from './dates';
 import { calendarConflicts, calendarRange, localTimestamp, type DeviceCalendarEvent } from './device-calendar';
 import { type Alert, type Appointment, type ExceptionKind, type NextSession, type Patient, type Records, type Slot, type Visit, nextSessionSchema, uppercasePatientName, upsert } from './model';
 import { localOverlapKey, localOverlaps, occupiesSchedule, pruneScheduleOverlapIgnores } from './schedule-conflicts';
+import { isCallDeclined } from './patient-availability';
 
 const priorityBoost = { Normal: 0, Urgent: 60, 'Extra urgent': 180 };
 const severityOrder = { Critical: 0, Caution: 1, Info: 2 };
@@ -79,7 +80,7 @@ export function appointmentOpeningsOn(records: Records, date: string, events: De
     slot.duration >= minimumDuration && isSlotAvailable(records, slot, { now, events }));
 }
 
-export type SlotSearch = { now: Date; excludeId?: string; events?: DeviceCalendarEvent[] };
+export type SlotSearch = { now: Date; excludeId?: string; events?: DeviceCalendarEvent[]; availableThrough?: string };
 
 export function freeAppointmentWindows(records: Records, date: string, { now, excludeId, events = [] }: SlotSearch) {
   const current = nowSlot(now);
@@ -203,6 +204,9 @@ export function assessSlot(records: Records, slot: Slot, patientId: string | nul
   }
 
   const issues: SlotIssue[] = [];
+  if (patientId && records.patientDeclines?.length && isCallDeclined(records.patientDeclines, patientId, slot)) {
+    issues.push({ code: 'patient-unavailable', messageKey: 'This patient declined this time. Choose another time.' });
+  }
   if (slotOrder(slot, nowSlot(now)) < 0) issues.push({ code: 'past', messageKey: 'Choose a time that has not passed.' });
   const hours = hoursForDate(records, slot.date);
   if (!hours.some(item => item.start <= slot.start && item.end >= slot.end)) {

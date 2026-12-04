@@ -8,11 +8,31 @@ import { calendarConflicts, calendarEventLabel } from '../domain/device-calendar
 import type { Slot } from '../domain/model';
 import { readCalendar, type CalendarRead } from '../storage/device-calendar';
 
+function bufferReadThrough(date: string, minutes: number) {
+  return date && minutes ? addDays(date, 1) : date;
+}
+
+function calendarTiming(result: CalendarRead) {
+  if (result.state !== 'ready') return result.state;
+  return result.events.filter(event => !event.ignored)
+    .map(event => event.begin + '/' + event.end).sort().join(',');
+}
+
+export async function verifyImpactCalendar(access: DeviceCalendarAccess, from: string, through: string,
+  bufferMinutes: number, reviewed: CalendarRead) {
+  if (!access.enabled) return;
+  const fresh = await readCalendar(from, bufferReadThrough(through, bufferMinutes));
+  if (fresh.state === 'error' || calendarTiming(reviewed) !== calendarTiming(fresh)) {
+    access.refresh();
+    throw new FormWarning('This time is no longer suggested. Choose another time.');
+  }
+}
+
 export function useAppointmentCalendar(access: DeviceCalendarAccess, active: boolean, slot: Slot, from: string, through: string, bufferMinutes = 0) {
   const enabled = access.enabled && active;
   const { revision } = access;
   const [verified, setVerified] = useState<{ date: string; revision: number; result: CalendarRead }>();
-  const readThrough = (date: string) => date && bufferMinutes ? addDays(date, 1) : date;
+  const readThrough = (date: string) => bufferReadThrough(date, bufferMinutes);
   const range = useCalendarRange(access, from, readThrough(through), enabled);
   const separateDay = slot.date < from || slot.date > through;
   const day = useCalendarRange(access, slot.date, readThrough(slot.date), enabled && separateDay);

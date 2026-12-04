@@ -22,7 +22,8 @@ import { AssignedPatientQueue, AssignmentSummary } from './screens/AssignedPatie
 import AppointmentDurations from './screens/AppointmentDurations';
 import BookingAlgorithmSettings from './screens/BookingAlgorithmSettings';
 import SessionDurationSettings from './screens/SessionDurationSettings';
-import { PlannedAppointmentForm, type AppointmentPlanningTools } from './screens/PlannedAppointmentForm';
+import { patientCallPlanningTools, PlannedAppointmentForm, type AppointmentPlanningTools } from './screens/PlannedAppointmentForm';
+import OpeningCall from './screens/OpeningCall';
 import { summarizeOpenings } from './domain/opening-patients';
 import AvailabilitySettings, { CalendarBufferSettings, NotificationSettings } from './screens/AvailabilitySettings';
 import DailyLabCheck from './screens/DailyLabCheck';
@@ -66,7 +67,8 @@ export function Brand() {
   </span>;
 }
 
-export default function App({ repository, native = false, previewStatus = 'Fictional preview', dataPanel, appointmentPlanning = native, planningTools }: {
+export default function App({ repository, native = false, previewStatus = 'Fictional preview', dataPanel, appointmentPlanning = native,
+  planningTools = native ? patientCallPlanningTools : undefined }: {
   repository: Repository; native?: boolean; previewStatus?: Message; appointmentPlanning?: boolean; planningTools?: AppointmentPlanningTools; dataPanel: (actions: {
     page?: string;
     refresh: () => Promise<void>; save: (change: RecordChange) => Promise<void>;
@@ -104,7 +106,7 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
   const useDurationDefaults = appointmentPlanning;
   const DurationSettings = appointmentPlanning ? SessionDurationSettings : AppointmentDurations;
   const balancedDraft = useBalancedDraft(records, now, calendarAccess,
-    section === 'calendar' || showPlanningDraft || (isNewVisit && appointmentPlanning && algorithm === 'balanced'), undefined, useDurationDefaults, planningTools?.adjustDraft);
+    section === 'calendar' || showPlanningDraft || (isNewVisit && appointmentPlanning && (native || algorithm === 'balanced')), undefined, useDurationDefaults, planningTools?.adjustDraft);
   const publishing = useGoogleCalendarPublishing(native, records, today, calendarAccess);
   const upcoming = useMemo(() => records ? upcomingVisits(records, today, now) : [], [records, today, now]);
   const outstanding = useMemo(() => records ? outstandingVisits(records, now) : [], [records, now]);
@@ -193,7 +195,7 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
     const originQuery = from ? '?from=' + encodeURIComponent(from) + (fromBookingWarning ? '&booking-warning=1' : '') : '';
     switch (section) {
       case 'today': return <Today records={records} today={today} now={now} outstanding={outstanding} calendarAccess={calendarAccess}
-        summarizeOpenings={appointmentPlanning ? summarizeOpenings : undefined} save={save} />;
+        mergedOpenings={native} summarizeOpenings={appointmentPlanning ? summarizeOpenings : undefined} save={save} />;
       case 'daily-lab': {
         const back = from === 'responses' ? labFollowUpsRoute : '/today';
         return <DailyLabCheck key={today} records={records} today={today} now={now} back={back}
@@ -288,11 +290,16 @@ export default function App({ repository, native = false, previewStatus = 'Ficti
           const fromBalancedDraft = !block && !!selectedSlot && !!requestedPatient && params.get('draft') === 'balanced'
             && (from === 'planning' || from === 'calendar');
           const fromOpening = !block && (from === 'today' || (from === 'calendar' && params.get('opening') === '1'));
+          if (native && id === 'new' && fromOpening && selectedSlot && !requestedPatient && params.get('manual') !== '1') {
+            return <OpeningCall records={records} slot={selectedSlot} back={appointmentBack} now={now}
+              calendarAccess={calendarAccess} draft={balancedDraft} refresh={refresh} save={change => save(change, { offerBooking: false })} />;
+          }
           const props = {
             records, item: appointment, today, now, useDurationDefaults, selectedPatient: requestedPatient?.id, selectedDate: validDate,
             opening: fromOpening ? selectedSlot : undefined,
             selectedRange: fromBalancedDraft || (from === 'calendar' && !fromOpening) ? selectedSlot : undefined,
             fromBalancedDraft, fromCalendar: from === 'calendar', block, calendarAccess, back: appointment ? detail : appointmentBack, save,
+            onStaleRecords: refresh,
           };
           return isNewVisit && appointmentPlanning
             ? <PlannedAppointmentForm {...props} algorithm={algorithm} draft={balancedDraft} planningTools={planningTools} />

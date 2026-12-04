@@ -4,7 +4,7 @@ import { minutes } from './dates';
 import type { Records, Slot } from './model';
 import { getLocale } from '../i18n';
 
-function availablePatients(records: Records, now: Date) {
+export function availablePatients(records: Records, now: Date) {
   const { groups } = rankedDraftRoster(records, {}, now, confirmedReviewDates(records), true);
   return [...groups.ready, ...groups.assigned].map(entry => ({
     patient: entry.patient, minutes: entry.duration,

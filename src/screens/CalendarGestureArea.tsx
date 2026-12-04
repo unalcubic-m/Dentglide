@@ -1,5 +1,5 @@
 import { CalendarPlusIcon, CalendarSlashIcon } from '@phosphor-icons/react';
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { path } from '../components/ui';
 import { clockTime, titleDate } from '../domain/dates';
 import { t } from '../i18n';
@@ -52,6 +52,14 @@ export function CalendarGestureArea({ previous, next, onPage, days, clockStart, 
     press.current = undefined;
     if (current.range) setRange(undefined);
   }, []);
+
+  // Draft suggestions are advisory. Their worker can finish while a finger is down.
+  // Only the visible dates, time scale and actual occupied intervals invalidate a hold.
+  const selectableHours = useMemo(() => JSON.stringify(days.map(day => [
+    day.date, ...day.entries.filter(entry => entry.tone !== 'draft' && entry.tone !== 'inactive')
+      .map(entry => [entry.start, entry.end]),
+  ])), [days]);
+  useLayoutEffect(() => cancelPress, [cancelPress, selectableHours, clockStart, clockEnd, bookingDuration]);
 
   const arm = useCallback((input: CalendarPress['input'], id: number, target: EventTarget | null, x: number, y: number) => {
     cancelPress();
@@ -162,8 +170,6 @@ export function CalendarGestureArea({ previous, next, onPage, days, clockStart, 
       element.removeEventListener('touchmove', moveTouch);
       element.removeEventListener('touchend', endTouch);
       element.removeEventListener('touchcancel', cancelPress);
-      if (press.current) window.clearTimeout(press.current.timer);
-      press.current = undefined;
     };
   }, [arm, cancelPress, release, resize]);
 

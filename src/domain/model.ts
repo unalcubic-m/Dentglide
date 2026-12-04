@@ -36,6 +36,9 @@ const text = z.string().trim().max(20_000);
 const date = z.iso.date();
 const time = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 export const slotSchema = z.object({ date, start: time, end: time });
+const patientDecline = z.object({ patientId: id, date, start: time.optional(), end: time.optional() })
+  .refine(({ start, end }) => (start === undefined && end === undefined) || (!!start && !!end && start < end),
+    'Choose a complete interval or the whole day.');
 const patient = z.object({
   id, name: patientName, phone: shortText, email: shortText, status: z.enum(patientStatuses),
   priority: z.enum(priorities), priorityNote: text, createdOn: date, assignedOn: date.optional(), summary: text, nextAction: text,
@@ -108,6 +111,7 @@ function windowsOverlap(windows: z.infer<typeof timeRange>[]) {
 export const recordsSchema = z.object({
   version: z.literal(1),
   patients: z.array(patient),
+  patientDeclines: z.array(patientDecline).default(() => []),
   treatments: z.array(treatment),
   appointments: z.array(appointment),
   notes: z.array(note),
@@ -133,7 +137,7 @@ export const recordsSchema = z.object({
   for (const list of [records.patients, records.treatments, records.appointments, records.notes, records.alerts, records.waits, records.tasks, records.timeOff, records.breaks]) {
     if (new Set(list.map(row => row.id)).size !== list.length) invalid('A record ID is duplicated.');
   }
-  for (const record of [...records.treatments, ...records.notes, ...records.alerts, ...records.waits, ...records.tasks, ...records.appointments]) {
+  for (const record of [...records.treatments, ...records.notes, ...records.alerts, ...records.waits, ...records.tasks, ...records.appointments, ...records.patientDeclines]) {
     if (record.patientId !== null && !patients.has(record.patientId)) invalid('A record refers to a missing patient.');
   }
   for (const record of records.notes) {
@@ -185,6 +189,7 @@ export const recordsSchema = z.object({
 });
 
 export type Records = z.infer<typeof recordsSchema>;
+export type PatientDecline = z.infer<typeof patientDecline>;
 export type Patient = z.infer<typeof patient>;
 export type Treatment = z.infer<typeof treatment>;
 export type Appointment = z.infer<typeof appointment>;
@@ -216,7 +221,7 @@ export function decodeRecords(value: unknown): Records {
 export function emptyRecords(): Records {
   return {
     version: 1,
-    patients: [], treatments: [], appointments: [], notes: [], alerts: [], waits: [], tasks: [], timeOff: [],
+    patients: [], patientDeclines: [], treatments: [], appointments: [], notes: [], alerts: [], waits: [], tasks: [], timeOff: [],
     appointmentDurations: { ...defaultAppointmentDurations }, hoursOverrides: [], breaks: [],
     workingHours: [1, 2, 3, 4, 5].map(day => ({ day, start: '09:00', end: '17:00' })),
   };
