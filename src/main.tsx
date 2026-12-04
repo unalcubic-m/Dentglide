@@ -20,5 +20,5 @@ updateDocumentLanguage();
 const root = createRoot(document.getElementById('root')!);
 const load = import.meta.env.MODE === 'android' ? import('./Native') : import('./Preview');
 load.then(({ default: Application }) => root.render(<LocalizedApp Application={Application} />)).catch(() => {
-  root.render(<p role="alert">{t('AkiSync could not start. Close and reopen the app.')}</p>);
+  root.render(<p role="alert">{t('Dentglide could not start. Close and reopen the app.')}</p>);
 });

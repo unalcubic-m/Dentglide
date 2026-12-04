@@ -69,7 +69,7 @@ function NotificationPreview({ time, enabled, scheduledToday, checked }: { time:
         <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => dialog.current?.close()}><X size={20} aria-hidden /></button></header>
       {enabled && scheduledToday && !checked ? <a href={path(labRoute)} className="panel lab-notification" onClick={() => dialog.current?.close()}>
         <span className="lab-icon lab-icon-blue"><Bell size={18} aria-hidden /></span>
-        <span><small>AkiSync Go · <time>{time}</time></small><strong>{labTitle()}</strong>
+        <span><small>Dentglide · <time>{time}</time></small><strong>{labTitle()}</strong>
           <small>{copy('Check whether any laboratory work has arrived.', 'Laboratuvar işlerinin ulaşıp ulaşmadığını kontrol et.')}</small></span>
         <CaretRight size={16} aria-hidden />
       </a> : <p className="padded muted">{emptyMessage}</p>}

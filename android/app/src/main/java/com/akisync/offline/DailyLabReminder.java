@@ -121,7 +121,7 @@ final class DailyLabReminder {
         PendingIntent open = PendingIntent.getActivity(context, REQUEST_ID, intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         notifications.notify(REQUEST_ID, new NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.dentglide_notification)
             .setContentTitle(context.getString(R.string.daily_lab_reminder_title))
             .setContentText(context.getString(R.string.daily_lab_reminder_text))
             .setContentIntent(open).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build());

@@ -41,7 +41,7 @@ export default function PatientImport({ records, today, chooseFile, save }: {
       setAssignActive(true);
       setEntries(next);
     }}>
-      <p className="form-intro">{t('Choose an AkiSync JSON patient list. Matching names keep their existing records.')}</p>
+      <p className="form-intro">{t('Choose a Dentglide JSON patient list. Matching names keep their existing records.')}</p>
     </RecordForm>}
     {result && <div className="setup-panel">
       <p className="save-status" role="status">{t(result.added === 1 ? 'Imported {count} patient.' : 'Imported {count} patients.', { count: result.added })}{' '}

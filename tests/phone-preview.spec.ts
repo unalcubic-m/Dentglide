@@ -4,6 +4,8 @@ import { fictionalRecords } from '../src/storage/fixtures';
 test('the Galaxy S24 Ultra preview retains its viewport and route across resizes and reloads', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 901 });
   await page.goto('/preview/s24-ultra.html#/today');
+  await expect(page).toHaveTitle('Dentglide · Galaxy S24 Ultra');
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Dentglide Galaxy S24 Ultra önizlemesi');
   const phone = page.frameLocator('iframe');
   const assertPhoneViewport = async () => {
     const size = await phone.locator('html').evaluate(() => ({ width: innerWidth, height: innerHeight }));

@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "brand:generate": "node scripts/generate-brand.mjs",
     "test": "vitest run tests/*.test.ts",
     "test:e2e": "vite build --mode android --outDir .test-android-assets && playwright test",
     "android:sync": "tsc --noEmit && vite build --mode android --outDir dist-android && cap sync android",

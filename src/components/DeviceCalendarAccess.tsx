@@ -105,7 +105,7 @@ export function CalendarAccessMessage({ result, access }: { result: CalendarRead
   </div>;
   return <div className="calendar-check">
     <p>{result.state === 'denied'
-      ? t('Calendar access is off. You can allow it under AkiSync’s Android app permissions.')
+      ? t('Calendar access is off. You can allow it under Dentglide’s Android app permissions.')
       : t('Allow access to see events and warn about conflicting appointments.')}</p>
     <button className="button secondary" type="button" onClick={() => void access.enable().catch(() => undefined)} disabled={access.busy}>
       {t(access.busy ? 'Requesting access…' : 'Allow calendar access')}

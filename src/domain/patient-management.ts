@@ -34,10 +34,10 @@ export function readPatientList(raw: string): RosterEntry[] {
   try {
     parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
   } catch {
-    throw new Error('Choose a valid AkiSync patient list in JSON format.');
+    throw new Error('Choose a valid Dentglide patient list in JSON format.');
   }
   const result = roster.safeParse(parsed);
-  if (!result.success) throw new Error('Choose an AkiSync patient list with valid names and Active, Passive or Assigned status.');
+  if (!result.success) throw new Error('Choose a Dentglide patient list with valid names and Active, Passive or Assigned status.');
   const entries = result.data.patients;
   if (new Set(entries.map(patient => nameKey(patient.name))).size !== entries.length) {
     throw new Error('The list repeats a patient name. Check the list before importing.');

@@ -50,7 +50,7 @@ export default function Native() {
     if (!folder.current) return setPhase('folder');
     try {
       const result = await bridge.inspectFolder({ uri: folder.current });
-      if (!result.records) throw new Error('The folder no longer contains the AkiSync database.');
+      if (!result.records) throw new Error('The folder no longer contains the Dentglide database.');
       parseRecords(result.records);
       setFolderName(result.name);
       setError(undefined);
@@ -97,7 +97,7 @@ export default function Native() {
       setPhase('folder');
     }
     load().catch(failure => {
-      setError({ cause: failure, fallback: 'Could not open AkiSync settings.' });
+      setError({ cause: failure, fallback: 'Could not open Dentglide settings.' });
       setPhase('error');
     });
   }, []);
@@ -145,9 +145,9 @@ export default function Native() {
     const info = await bridge.inspectFolder({ uri: selection.uri });
     const records = info.records === undefined ? undefined : parseRecords(info.records);
     if (copy && records && JSON.stringify(copy) !== JSON.stringify(records)) {
-      throw new Error('This folder already contains different AkiSync records. Choose an empty folder.');
+      throw new Error('This folder already contains different Dentglide records. Choose an empty folder.');
     }
-    if (!copy && folder.current && !records) throw new Error('Choose the folder that contains your existing AkiSync database.');
+    if (!copy && folder.current && !records) throw new Error('Choose the folder that contains your existing Dentglide database.');
     const result = await bridge.setFolder({
       uri: selection.uri,
       seed: records ? undefined : JSON.stringify(copy ?? emptyRecords()),
@@ -235,7 +235,7 @@ export default function Native() {
       {phase === 'loading' && <p role="status">{t('Opening local storage…')}</p>}
       {error && phase !== 'locked' && <p role="alert">{errorMessage(error.cause, error.fallback)}</p>}
       {phase === 'locked' && <>
-        <h1>{t('Unlock AkiSync')}</h1>
+        <h1>{t('Unlock Dentglide')}</h1>
         <RecordForm submit={t('Unlock')} onSave={async data => {
           await verifyAppPassphrase(password(data, 'passphrase'), localLock.current!);
           await openSavedFolder();
@@ -256,8 +256,8 @@ export default function Native() {
       </>}
       {phase === 'folder' && <>
         <h1>{t('Choose a records folder')}</h1>
-        <p>{t(folder.current ? 'Select the folder containing your AkiSync database to restore access.'
-          : 'Choose or create a folder on this device for your unencrypted AkiSync database.')}</p>
+        <p>{t(folder.current ? 'Select the folder containing your Dentglide database to restore access.'
+          : 'Choose or create a folder on this device for your unencrypted Dentglide database.')}</p>
         <RecordForm submit={t('Choose folder')} onSave={async () => { await selectFolder(migration); }} />
       </>}
       {phase !== 'loading' && <LanguageSelect />}

@@ -1,5 +1,5 @@
 import { errorMessage, t, type Message } from './i18n';
-import { CalendarBlank, CheckCircle, ClipboardText, ListChecks, Pulse, ShieldCheck, SquaresFour, UsersThree, X } from '@phosphor-icons/react';
+import { CalendarBlank, CheckCircle, ClipboardText, ListChecks, ShieldCheck, SquaresFour, UsersThree, X } from '@phosphor-icons/react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarAccessMessage, useDeviceCalendarAccess } from './components/DeviceCalendarAccess';
 import { useBalancedDraft } from './components/useBalancedDraft';
@@ -60,7 +60,10 @@ const workReturnRoutes = new Map([
 ]);
 
 export function Brand() {
-  return <span className="brand"><span className="brand-icon"><Pulse size={23} aria-hidden /></span><span>AkiSync <span>Go</span></span></span>;
+  return <span className="brand">
+    <img className="brand-icon" src={`${import.meta.env.BASE_URL}dentglide-icon.svg`} alt="" />
+    <span>Dentglide</span>
+  </span>;
 }
 
 export default function App({ repository, native = false, previewStatus = 'Fictional preview', dataPanel, appointmentPlanning = native }: {

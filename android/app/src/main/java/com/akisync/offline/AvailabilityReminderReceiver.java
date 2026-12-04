@@ -212,7 +212,7 @@ public class AvailabilityReminderReceiver extends BroadcastReceiver {
         SimpleDateFormat dayLabel = new SimpleDateFormat("EEEE, d MMMM", Locale.getDefault());
         dayLabel.setTimeZone(now.getTimeZone());
         notifications.notify(REQUEST_ID, new NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.dentglide_notification)
             .setContentTitle(context.getString(R.string.availability_reminder_title))
             .setContentText(context.getString(R.string.availability_reminder_text, longest, dayLabel.format(new Date(from))))
             .setContentIntent(open)

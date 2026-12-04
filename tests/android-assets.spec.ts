@@ -10,7 +10,7 @@ import { fictionalRecords } from '../src/storage/fixtures';
 async function mockAndroidBridge(page: Page) {
   await page.clock.setFixedTime(new Date('2026-11-23T08:00:00+03:00'));
   const root = resolve('.test-android-assets');
-  const types: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+  const types: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
   const unexpected: string[] = [];
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -627,10 +627,15 @@ test('Android assets choose a folder offline, save readable records and switch t
   await page.context().setOffline(true);
   await page.goto('https://localhost/');
   expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+  await expect(page).toHaveTitle('Dentglide');
   await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
+  const brand = page.locator('.brand');
+  await expect(brand).toHaveText('Dentglide');
+  await expect(brand.locator('img')).toHaveJSProperty('naturalWidth', 72);
   await expect(page.getByRole('heading', { name: 'Kayıt klasörü seçin' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Klasör seç' })).toBeVisible();
   await page.getByLabel('Dil').selectOption('en');
+  await expect(brand).toHaveText('Dentglide');
   await expect(page.getByRole('heading', { name: 'Choose a records folder' })).toBeVisible();
   await page.getByRole('button', { name: 'Choose folder' }).click();
   await expect(page.getByText('No visits or blocked time today.')).toBeVisible();
@@ -830,7 +835,7 @@ test('Android assets choose a folder offline, save readable records and switch t
     localStorage.setItem('mock-publishing-denied', 'true');
     window.dispatchEvent(new Event('test-foreground'));
   });
-  await expect(page.getByRole('alert')).toHaveText('Allow calendar access in AkiSync’s Android app permissions, then try again.');
+  await expect(page.getByRole('alert')).toHaveText('Allow calendar access in Dentglide’s Android app permissions, then try again.');
   await page.evaluate(() => localStorage.setItem('mock-new-folder', JSON.stringify('Documents/AkiSync-moved')));
   await page.getByRole('button', { name: 'Change folder' }).click();
   await expect(page.getByText('Documents/AkiSync-moved')).toBeVisible();
@@ -870,7 +875,7 @@ test('Android assets choose a folder offline, save readable records and switch t
   await page.getByRole('button', { name: 'Save app passphrase' }).click();
   await expect(page.getByText('On', { exact: true })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('test-background')));
-  await expect(page.getByRole('heading', { name: 'Unlock AkiSync' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Unlock Dentglide' })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('test-foreground')));
   await page.getByLabel('App passphrase', { exact: true }).fill('incorrect passphrase');
   await page.getByRole('button', { name: 'Unlock' }).click();

@@ -17,9 +17,9 @@ import type { DeviceCalendarAccess } from './DeviceCalendarAccess';
 import { Field } from './ui';
 
 const problemMessages: Record<PublishingProblem, Message> = {
-  permission: 'Allow calendar access in AkiSync’s Android app permissions, then try again.',
+  permission: 'Allow calendar access in Dentglide’s Android app permissions, then try again.',
   unavailable: 'The selected Google calendar is unavailable. Check its sync settings or choose another calendar.',
-  ownership: 'AkiSync could not identify a published event. Your local appointments are saved.',
+  ownership: 'Dentglide could not identify a published event. Your local appointments are saved.',
   error: 'Calendar publishing failed. Your local appointments are saved.',
 };
 

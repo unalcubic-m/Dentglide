@@ -1,4 +1,10 @@
-# AkiSync Go changelog
+# Dentglide changelog
+
+## Unreleased
+
+- Renamed AkiSync Go to **Dentglide** in the Android launcher, app, and browser preview in English and Turkish.
+- Added the Abstract D mark to the adaptive launcher icon, themed icon, splash screen, and reminder notifications.
+- Retained the Android application ID, record storage, backup formats, and calendar publishing identifiers so existing installations can carry their data and settings forward.
 
 ## 0.7.0 Git baseline
 

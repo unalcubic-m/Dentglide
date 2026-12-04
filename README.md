@@ -1,10 +1,26 @@
-# AkiSync Go
+# Dentglide
 
-AkiSync Go is a standalone app for one clinician on one Android phone. It is the only AkiSync version in active use and development. In this project, **AkiSync** means **AkiSync Go**, and all fixes and features target the Android app.
+Dentglide is a personal clinical assistant for dental clinicians, initially focused on prosthodontics. Built for one clinician on one Android phone, it brings patient records and treatment histories, appointments, treatment planning, laboratory returns, follow-ups, tasks, and calendar synchronization into one daily workflow.
 
 The original AkiSync web app and its Django server are retired. Their source is a read-only reference for bringing existing features and behavior to the mobile app. [Historical Django source](https://github.com/unalcubic-m/AkiSync/tree/ecf1eca760a94fc40efd5750711f87434b6e5569)
 
 The app opens in Turkish by default. To follow the English menu names in this guide, select **English** under **İşler → Ayarlar → Dil** on Android or **İşler → Önizleme verileri → Dil** in the browser preview.
+
+## Brand identity
+
+**Smooth clinical workflows.** Dentglide combines *dent*, from Latin *dens, dentis* (“tooth”), with *glide*, English for smooth, continuous movement.
+
+The Abstract D mark uses a rounded silhouette and a curved cutout to suggest the contour of a tooth and a forward glide. Its single shape holds up at launcher and notification sizes. The palette pairs deep teal (`#123C49`) with pale mint (`#E5FAF5`). The clinical interface retains its existing colors.
+
+The editable [SVG master](assets/brand/dentglide-icon.svg) defines the 108-unit icon layers as a background rectangle and a single compound path. The [concept contact sheet](assets/brand/exploration/contact-sheet.png) shows the three studies, and the [512 × 512 Play Store PNG](assets/brand/dentglide-play-store.png) is full bleed so Google Play can apply its own mask.
+
+```sh
+npm ci
+npx playwright install chromium
+npm run brand:generate
+```
+
+The generator renders from the SVG at fixed dimensions with Playwright’s Chromium. It writes the launcher PNGs, adaptive and monochrome layers, splash and notification vectors, web icon, store PNG, and contact sheet. Use the Playwright-pinned Chromium for reproducible output. Set `CHROME_PATH` to use another installed Chromium.
 
 ## Editable browser preview
 
@@ -40,11 +56,11 @@ The preview seeds fictional records and stores edits in the browser. Use the gea
 - Assigned patients wait in **Planning → Assigned patients** until their first appointment is saved. The optional **Assignment date** is the date the hospital assigned the patient. The queue puts earlier assignments first and undated patients last. Saving a booking moves the patient to Active and keeps their assignment date.
 - **Planning → Balanced draft** suggests provisional times for Active patients using their last completed visit and urgency. Treatment start dates enter the ranking once all relevant dates are confirmed. The next working day gives first choice to patients who can already book. Lab and task blockers can reserve time on later days. Tap a suggestion to open a prefilled appointment.
 - **Planning → Patients missing next-session details** includes ready and blocked Active patients and Assigned patients. Each row shows the open blockers, with patients awaiting a reply in a collapsed section at the bottom. Saving a next step leaves the patient’s booking and open tasks intact.
-- Appointments use the phone’s local date and time. Initial working hours are Monday–Friday, 09:00–17:00, and can be edited in **Calendar → Availability**. For a manually selected overlap, check **Ignore overlap for this booking** for each affected item, including closures. AkiSync records the confirmation under **Scheduling exceptions**. Manual booking records a separate reason for applicable working-hours exceptions, blocking tasks, and blocking waits.
+- Appointments use the phone’s local date and time. Initial working hours are Monday–Friday, 09:00–17:00, and can be edited in **Calendar → Availability**. For a manually selected overlap, check **Ignore overlap for this booking** for each affected item, including closures. Dentglide records the confirmation under **Scheduling exceptions**. Manual booking records a separate reason for applicable working-hours exceptions, blocking tasks, and blocking waits.
 - **Calendar** opens in **3 days** and remembers your choice of daily, three-day, weekly, or monthly view. Tap the month to jump to a date. **New appointment**, **Close for appointments**, and **Availability** open for the selected date. **Today** lists upcoming visits.
 - Use the calendar view options to turn on **Working days only**. Calendar navigation skips days without working hours or patient appointments. Date-specific hours and all-day time off determine which dates count as working.
-- On Android, allow calendar access once to show visible, locally stored events in **Calendar**, including events from synced Google calendars. Device events show as yellow busy time, and AkiSync checks for overlaps before saving a visit.
-- AkiSync checks upcoming visits when the app opens, returns to the foreground, or receives an Android calendar change. **Current conflicts** lets you ignore an event for a specific appointment or use **View event** to open the matching Calendar entry.
+- On Android, allow calendar access once to show visible, locally stored events in **Calendar**, including events from synced Google calendars. Device events show as yellow busy time, and Dentglide checks for overlaps before saving a visit.
+- Dentglide checks upcoming visits when the app opens, returns to the foreground, or receives an Android calendar change. **Current conflicts** lets you ignore an event for a specific appointment or use **View event** to open the matching Calendar entry.
 - Under **Calendar → Device calendar events**, tap **Ignore event** to keep an event visible and stop it from blocking or warning about any booking. Recurring events are ignored as a series. **Ignored events** lists device-wide and appointment-specific ignores and lets you restore each one. The app stores event IDs locally and reads event details from Android.
 - Set the **Appointment algorithm** in **Work → Settings**. New appointments use **Balanced draft** by default. **Always first** finds the earliest fitting time, and **Gap-preserving optimum** can keep a longer opening for another patient.
 - **Appointment durations** sets the general duration and an optional first-visit duration for Assigned patients. A saved patient estimate takes priority. Open a gap from **Today** to compare patients by fit. If a shorter visit is appropriate, you can use the opening’s length for that booking and retain the patient’s usual estimate.
@@ -91,29 +107,31 @@ With those environment variables set, this starts the workspace’s Android 15 t
 ANDROID_AVD_HOME="$PWD/.android-tools/avd" "$ANDROID_HOME/emulator/emulator" -avd AkiSync_API_35 -no-snapshot -gpu swiftshader
 ```
 
-The build packages the frontend and icons locally. On first launch choose or create a dedicated folder on the phone. AkiSync saves readable records in `AkiSync.sqlite` in that folder and uses `AkiSync-recovery.sqlite` to recover from an interrupted write. The selected folder is also the storage root for future patient images. To make a plaintext backup, close AkiSync and copy both SQLite files together. A new installation can open the copied folder.
+The build packages the frontend and icons locally. Dentglide updates AkiSync Go in place under `com.akisync.offline` when signed with the same Android signing key. The existing folder access, database schema, app passphrase, backup formats, and calendar publishing destination carry forward.
+
+On first launch choose or create a dedicated folder on the phone. Dentglide saves readable records in `AkiSync.sqlite` in that folder and uses `AkiSync-recovery.sqlite` to recover from an interrupted write. The selected folder is also the storage root for future patient images. To make a plaintext backup, close Dentglide and copy both SQLite files together. A new installation can open the copied folder.
 
 Open **Settings** with the gear on **Work** to copy records to another folder or turn on the optional app passphrase. The passphrase is off by default. It only controls entry to the app. Anyone who can access the files can read the records.
 
-Under **Work → Settings → Publish to Google Calendar**, choose **Set up publishing**, allow Android calendar access, and select the dedicated **AkiSync Appointments** calendar. Check the account shown before starting. Enable sync for the calendar on the phone and share it with the recipient in Google Calendar using **See event details**.
+Under **Work → Settings → Publish to Google Calendar**, choose **Set up publishing**, allow Android calendar access, and select your existing dedicated calendar, or create and sync a calendar named **Dentglide Appointments** for a new setup. Check the account shown before starting. Enable sync for the calendar on the phone and share it with the recipient in Google Calendar using **See event details**.
 
-AkiSync publishes patient names and appointment times for scheduled and completed visits from midnight yesterday onward in the phone’s scheduling time zone. Earlier published events stay as history. **Saved to the phone calendar** confirms the Android write. Google syncs the change separately, including after the phone reconnects. **Pause publishing** stops writes and keeps the dedicated calendar excluded from AkiSync’s calendar and conflict checks. **Resume publishing** catches up within the current date window.
+Dentglide publishes patient names and appointment times for scheduled and completed visits from midnight yesterday onward in the phone’s scheduling time zone. Earlier published events stay as history. **Saved to the phone calendar** confirms the Android write. Google syncs the change separately, including after the phone reconnects. **Pause publishing** stops writes and keeps the dedicated calendar excluded from Dentglide’s calendar and conflict checks. **Resume publishing** catches up within the current date window.
 
 Under **Work → Settings → Import patient list**, open a JSON file with the format `akisync-patient-list`, version `1`, and a `patients` array of `name` and `status` entries. Use `Active`, `Passive`, or `Assigned` for status. The review defaults to importing Active entries as Assigned. Clear **Import Active entries as Assigned** to use the statuses in the file. Matching names retain their existing records.
 
 To permanently remove one patient and their linked records, open **Patients → [patient] → Edit patient → Delete patient** and confirm.
 
-Existing encrypted vaults can be moved to a selected folder after unlocking with the previous app passphrase. AkiSync verifies the new folder database before retiring the old vault. To import an encrypted backup from the previous version, use **Work → Settings → Restore a backup from an older version**.
+Existing encrypted vaults can be moved to a selected folder after unlocking with the previous app passphrase. Dentglide verifies the new folder database before retiring the old vault. To import an encrypted backup from the previous version, use **Work → Settings → Restore a backup from an older version**.
 
 Use fictional data for debug builds. To verify changes on Android:
 
 1. Open a fresh install in airplane mode, choose a folder, and add a fictional record.
 2. Reopen the app and confirm that the file contains the saved record and that the app opens without a passphrase.
 3. Enable a passphrase, verify the unlock screen, then turn it off and relaunch.
-4. Upgrade an earlier install containing fictional data and verify the patient and appointment records after moving them to the folder.
+4. Upgrade an earlier install containing fictional data and verify that Dentglide opens its existing records folder with the patients and appointments intact.
 5. With a test device connected, run `cd android && ./gradlew connectedDebugAndroidTest` to exercise the plaintext SQLite format and incomplete-write checks.
-6. Using fictional visits on a dedicated Google calendar, check that a visit older than yesterday stays out of the first publish, while visits yesterday, today, and far in the future appear. Rename, reschedule, cancel, and delete visits, then retry and reopen AkiSync to check for duplicates. Move one published visit before the cutoff and check that its old in-window copy disappears.
-7. Make a booking change offline, reconnect, and check the recipient’s Google Calendar Day and Week views. Pause publishing and confirm the local visit appears once and still occupies its slot. Add an overlapping event on another calendar and confirm that AkiSync flags it. Revoke calendar permission and verify that local saves still work and publishing can resume after permission is restored.
+6. Using fictional visits on a dedicated Google calendar, check that a visit older than yesterday stays out of the first publish, while visits yesterday, today, and far in the future appear. Rename, reschedule, cancel, and delete visits, then retry and reopen Dentglide to check for duplicates. Move one published visit before the cutoff and check that its old in-window copy disappears.
+7. Make a booking change offline, reconnect, and check the recipient’s Google Calendar Day and Week views. Pause publishing and confirm the local visit appears once and still occupies its slot. Add an overlapping event on another calendar and confirm that Dentglide flags it. Revoke calendar permission and verify that local saves still work and publishing can resume after permission is restored.
 
 ## Automated checks
 

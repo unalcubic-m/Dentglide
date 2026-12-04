@@ -76,7 +76,7 @@ export function readEnvelope(serialized: string, format: Format): Envelope {
     if (envelope.format !== format || decode(envelope.salt).length !== 16 || decode(envelope.iv).length !== 12) throw new Error();
     return envelope;
   } catch {
-    throw new Error(format === 'akisync-backup' ? 'Choose a supported AkiSync encrypted backup.' : 'The encrypted vault format is invalid.');
+    throw new Error(format === 'akisync-backup' ? 'Choose a supported Dentglide encrypted backup.' : 'The encrypted vault format is invalid.');
   }
 }
 

@@ -70,7 +70,7 @@ function UpcomingOpenings({ records, today, readyCount, calendarAccess, fit }: {
     <div className="opening-actions">
       <More to="/planning">{t('View ready-to-book patients')}</More>
       <More to="/data/availability?from=today">{t('Settings')}</More>
-      {(calendar.state === 'prompt' || calendar.state === 'denied') && <small>{t('Based on the AkiSync calendar.')}</small>}
+      {(calendar.state === 'prompt' || calendar.state === 'denied') && <small>{t('Based on the Dentglide calendar.')}</small>}
     </div>
   </details>;
 }

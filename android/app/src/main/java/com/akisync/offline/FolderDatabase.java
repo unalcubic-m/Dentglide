@@ -71,7 +71,7 @@ final class FolderDatabase {
         Snapshot first = readDocument(main);
         Snapshot second = readDocument(recovery);
         if (first == null && second == null && (main != null || recovery != null)) {
-            throw new IOException("The selected folder contains a database that AkiSync could not read.");
+            throw new IOException("The selected folder contains a database that Dentglide could not read.");
         }
         boolean mainIsCurrent = first != null && (second == null || first.revision() >= second.revision());
         return new State(main, recovery, mainIsCurrent, mainIsCurrent ? first : second);
@@ -181,7 +181,7 @@ final class FolderDatabase {
         try (SQLiteDatabase db = SQLiteDatabase.openDatabase(source.getPath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.NO_LOCALIZED_COLLATORS);
              Cursor metadata = db.rawQuery("SELECT format, revision, checksum FROM metadata", null);
              Cursor chunks = db.rawQuery("SELECT position, json FROM records ORDER BY position", null)) {
-            if (!metadata.moveToFirst() || !"akisync-records/1".equals(metadata.getString(0))) throw new IOException("Unknown AkiSync database format.");
+            if (!metadata.moveToFirst() || !"akisync-records/1".equals(metadata.getString(0))) throw new IOException("Unknown Dentglide database format.");
             int revision = metadata.getInt(1);
             byte[] expected = metadata.getBlob(2);
             if (revision < 1 || metadata.moveToNext()) throw new IOException("Invalid database revision.");

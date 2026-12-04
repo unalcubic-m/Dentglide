@@ -78,7 +78,7 @@ public class AkiSyncRecordsPlugin extends Plugin {
             getContext().getContentResolver().takePersistableUriPermission(uri, flags);
             call.resolve(new JSObject().put("uri", uri.toString()).put("cancelled", false));
         } catch (RuntimeException error) {
-            call.reject("Choose a folder that AkiSync can read and write.");
+            call.reject("Choose a folder that Dentglide can read and write.");
         }
     }
 
@@ -168,7 +168,7 @@ public class AkiSyncRecordsPlugin extends Plugin {
             VaultDatabase.Row row = database.read();
             call.resolve(row.revision() == 0 ? new JSObject() : new JSObject().put("encrypted", row.encrypted()));
         } catch (RuntimeException error) {
-            call.reject("Could not read the previous AkiSync vault.");
+            call.reject("Could not read the older encrypted vault.");
         }
     }
 
@@ -215,7 +215,7 @@ public class AkiSyncRecordsPlugin extends Plugin {
                 return new FolderDatabase(getContext(), uri);
             }
         }
-        throw new IOException("AkiSync lost access to the records folder. Select it again.");
+        throw new IOException("Dentglide lost access to the records folder. Select it again.");
     }
 
     private void retireLegacyDatabase() {

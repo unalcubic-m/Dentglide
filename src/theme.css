@@ -70,9 +70,8 @@ small { font-size: var(--text-sm); }
   padding: calc(var(--space-3) + env(safe-area-inset-top)) max(var(--space-4), env(safe-area-inset-right)) var(--space-3)
     max(var(--space-4), env(safe-area-inset-left)); background: var(--surface); border-bottom: 1px solid var(--border); }
 .brand { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 1.1rem; font-weight: 760; letter-spacing: -.04em; white-space: nowrap; }
-.brand > span > span { font-weight: 500; color: var(--muted-strong); }
-.brand-icon, .metric-icon { display: grid; place-items: center; }
-.brand-icon { width: 2.35rem; height: 2.35rem; color: var(--on-accent); background: var(--accent); border-radius: var(--radius-sm); }
+.brand-icon { display: block; width: 2.35rem; height: 2.35rem; }
+.metric-icon { display: grid; place-items: center; }
 .device-status { display: flex; align-items: center; gap: var(--space-1); color: var(--muted-strong); font-size: var(--text-xs); font-weight: 650; }
 .device-status svg { width: 1.05rem; height: 1.05rem; color: var(--green); }
 .desktop-brand, .desktop-status { display: none; }
