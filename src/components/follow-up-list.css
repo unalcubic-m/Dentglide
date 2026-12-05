@@ -1,0 +1,21 @@
+.follow-up-group h3 {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-base);
+}
+
+.follow-up-group + .follow-up-group {
+  margin-top: var(--space-5);
+}
+
+.today-follow-ups > .follow-up-group h3 {
+  margin-inline: var(--space-3);
+}
+
+.today-follow-ups > summary + .follow-up-group {
+  padding-top: var(--space-2);
+}
+
+.patient-profile-group-content > .follow-up-group {
+  justify-self: stretch;
+  min-width: 0;
+}

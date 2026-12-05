@@ -1,0 +1,14 @@
+.patient-call { display: grid; gap: var(--space-2); min-width: 0; }
+.patient-call-responses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.patient-call-responses .button, .patient-call-select { font-size: var(--text-sm); padding: var(--space-2); }
+.patient-call-responses > :only-child { grid-column: 1 / -1; }
+.patient-call-feedback { display: flex; align-items: center; gap: var(--space-2); border-left: 3px solid var(--accent); padding-inline: var(--space-2); }
+.patient-call-feedback .text-button { flex: none; margin-inline-start: auto; }
+.patient-call-offer, .patient-call-impact { display: flex; align-items: start; gap: var(--space-2); }
+.patient-call-offer, .patient-call-impact[data-warn='true'] { padding: var(--space-3); border-radius: var(--radius-sm); }
+.patient-call-offer { background: var(--blue-soft); color: var(--ink); }
+.patient-call-offer small, .patient-call-offer strong { display: block; }
+.patient-call-offer small { color: var(--muted-strong); margin-bottom: .15rem; }
+.patient-call-offer svg, .patient-call-impact svg { flex: none; margin-top: .1rem; }
+.patient-call-impact { font-size: var(--text-sm); color: var(--muted-strong); }
+.patient-call-impact[data-warn='true'] { background: var(--amber-soft); color: var(--amber); }

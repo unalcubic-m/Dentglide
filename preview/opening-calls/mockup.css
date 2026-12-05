@@ -1,0 +1,175 @@
+.call-shell {
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--ink);
+}
+
+.call-brandbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 3.5rem;
+  padding: var(--space-2) max(var(--space-4), env(safe-area-inset-right)) var(--space-2) max(var(--space-4), env(safe-area-inset-left));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.call-brandbar img { display: block; width: 2rem; height: 2rem; }
+.call-brandbar strong { font-size: 1.1rem; font-weight: 750; letter-spacing: -.04em; }
+.call-brandbar small { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: auto; font-size: var(--text-xs); }
+
+.call-main {
+  display: grid;
+  gap: var(--space-3);
+  width: min(100%, 35rem);
+  margin-inline: auto;
+  padding: var(--space-5) var(--space-4) max(var(--space-6), env(safe-area-inset-bottom));
+}
+
+.call-main > * { min-width: 0; }
+.call-embedded .call-main { width: 100%; padding: 0; }
+.call-embedded .back { justify-self: start; }
+.call-entry {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  color: var(--ink);
+  text-decoration: none;
+}
+.call-entry:hover { background: var(--surface-hover); }
+.call-entry small { display: block; color: var(--muted); }
+.call-entry > svg { color: var(--accent); }
+.call-intro { display: grid; gap: var(--space-1); }
+.call-intro h1 { font-size: clamp(1.75rem, 7vw, 2rem); }
+.call-intro p { display: flex; align-items: center; gap: var(--space-1); color: var(--muted); font-size: var(--text-sm); }
+
+.call-opening {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: #123c49;
+  color: #e5faf5;
+}
+
+.call-opening > svg { width: 1.5rem; height: 1.5rem; }
+.call-opening > div { display: grid; gap: .1rem; }
+.call-opening small { color: inherit; font-size: var(--text-xs); }
+.call-opening strong { font-size: 1.25rem; letter-spacing: -.035em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.call-opening > span { margin-inline-start: auto; color: inherit; font-size: var(--text-sm); font-weight: 650; white-space: nowrap; }
+
+.call-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.call-card-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2); padding-bottom: var(--space-1); border-bottom: 1px solid var(--border); }
+.call-card-head h2 { font-size: var(--text-base); }
+.call-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--touch);
+  max-width: 100%;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.call-choice select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.call-choice:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+select.call-choice { border: 1px solid var(--border); background: var(--surface); }
+
+.call-person { display: flex; align-items: center; gap: var(--space-3); }
+.call-person > div:not(.call-avatar) { min-width: 0; }
+.call-avatar { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; border-radius: var(--radius); background: var(--blue-soft); color: var(--accent); font-size: var(--text-base); font-weight: 700; }
+.call-person h3 { font-size: var(--text-section); line-height: 1.2; letter-spacing: -.025em; }
+.call-person p { margin-top: .2rem; font-size: var(--text-sm); color: var(--muted); }
+.call-status { display: inline-block; padding: .15rem .5rem; border-radius: 2rem; font-size: var(--text-xs); font-weight: 700; vertical-align: middle; white-space: nowrap; }
+.call-person > .call-status { margin-inline-start: auto; }
+.call-status[data-kind='Atanan'] { background: var(--blue-soft); color: var(--accent); }
+.call-status[data-kind='Aktif'] { background: var(--green-soft); color: var(--green); }
+
+.call-patient-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: 1px solid var(--border);
+}
+.call-patient-nav button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  text-align: start;
+}
+.call-patient-nav button:last-child { flex-direction: row-reverse; text-align: end; }
+.call-patient-nav small { display: block; color: var(--muted-strong); font-size: var(--text-xs); font-weight: 500; }
+.call-patient-nav button:disabled { color: var(--muted); opacity: .65; }
+.call-patient-nav button:enabled:active { background: var(--blue-soft); }
+
+.call-offer { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+.call-offer small { font-size: var(--text-sm); }
+.call-offer strong { font-size: var(--text-base); font-variant-numeric: tabular-nums; }
+.call-impact { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-sm); background: var(--surface-recessed); color: var(--muted-strong); }
+.call-impact[data-tone='warning'] { background: var(--amber-soft); color: var(--amber); }
+.call-impact[data-tone='good'] { background: var(--green-soft); color: var(--green); }
+.call-impact > svg { width: 1.15rem; height: 1.15rem; margin-top: .1rem; }
+.call-impact strong, .call-impact p { display: block; font-size: var(--text-sm); line-height: 1.4; }
+.call-impact p { margin-top: .2rem; }
+
+.call-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.call-primary, .call-secondary, .call-hold, .call-feedback button, .call-tools button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  padding: .5rem .65rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.call-primary, .call-actions > :only-child { grid-column: 1 / -1; }
+.call-primary { background: var(--accent); color: var(--on-accent); }
+.call-secondary { background: var(--surface); border-color: var(--control-border); color: var(--muted-strong); }
+.call-feedback button, .call-tools button { background: transparent; color: var(--accent); }
+.call-primary:active:not(:disabled) { background: var(--accent-hover); }
+.call-secondary:active:not(:disabled), .call-feedback button:active:not(:disabled), .call-tools button:active:not(:disabled) { background: var(--blue-soft); }
+
+.call-feedback { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-inline-start: 3px solid var(--accent); background: var(--blue-soft); border-radius: var(--radius-sm); }
+.call-feedback p { padding-block: var(--space-2); font-size: var(--text-sm); }
+.call-feedback button { flex: none; }
+.call-tools { padding-inline: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.call-tools summary { min-height: var(--touch); align-content: center; padding-block: var(--space-2); color: var(--muted-strong); font-size: var(--text-sm); font-weight: 650; cursor: pointer; }
+.call-tools small { font-size: var(--text-xs); }
+.call-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-2); padding-block: var(--space-2); border-top: 1px solid var(--border); font-size: var(--text-sm); }
+.call-row strong { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 340px) {
+  .call-main { padding-inline: var(--space-3); }
+  .call-card { padding-inline: var(--space-3); }
+  .call-person { flex-wrap: wrap; }
+}

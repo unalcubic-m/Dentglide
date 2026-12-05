@@ -1,0 +1,4 @@
+.merged-openings[open] .merged-nearest { display: none; }
+.merged-openings .small-row { gap: var(--space-2); }
+.merged-openings .small-row > span:first-child { flex: 1; }
+.merged-openings .pill { align-self: center; white-space: nowrap; }

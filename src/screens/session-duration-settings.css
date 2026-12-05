@@ -1,0 +1,10 @@
+.session-duration-defaults { display: grid; gap: var(--space-1); }
+.session-duration-defaults > .field:not(:first-child) { margin-block-start: var(--space-4); }
+.session-duration-defaults > p { font-size: var(--text-sm); }
+.session-duration-field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.session-duration-input { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); }
+.session-duration-input input { inline-size: 5.5rem; text-align: end; }
+.session-duration-input > span { color: var(--muted-strong); font-weight: 500; }
+.session-duration-details { min-width: 0; border-block-start: 1px solid var(--border); }
+.session-duration-details > summary { padding-block: var(--space-3); cursor: pointer; font-weight: 650; }
+.session-duration-presets { list-style: none; margin: 0 0 var(--space-3); padding: 0; }

@@ -1,0 +1,35 @@
+.call-hold {
+  min-height: var(--touch);
+  padding: .5rem .65rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  line-height: 1.25;
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: .15rem;
+  overflow: hidden;
+  background: var(--red);
+  color: white;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+.call-hold[data-full='true'] { grid-column: 1 / -1; }
+.call-hold small { color: inherit; font-size: var(--text-xs); font-weight: 500; }
+.call-hold::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: .2rem;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.call-hold[data-phase='holding']::after { transform: scaleX(1); transition: transform 1s linear; }
+.call-hold[data-phase='ready']::after { transform: scaleX(1); }
+@media (prefers-reduced-motion: reduce) {
+  .call-hold[data-phase='holding']::after { transform: scaleX(0); transition: none; }
+}

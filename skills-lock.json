@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "capacitor-app-development": {
+      "source": "capawesome-team/skills",
+      "commit": "847d536b4b6b09a8c575b607beaacd864a5ca81e",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-app-development/SKILL.md",
+      "computedHash": "acc241e16e9ffa85555e16a2c42572768dba2636b78840bed8c9e6991fe30c9a"
+    }
+  }
+}
