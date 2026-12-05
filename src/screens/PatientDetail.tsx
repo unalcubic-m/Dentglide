@@ -216,7 +216,7 @@ function FollowUpPanel({ patient, records, href, today, save }: { patient: Patie
       <ButtonLink to={'/tasks/new?from=patient&patient=' + patient.id} icon={Plus} secondary>{t('Add task')}</ButtonLink>
     </ProfileGroup>
     <ProfileGroup id="follow-ups" name={t('Follow-ups')} icon={ClipboardText} count={waits.filter(wait => wait.status === 'Waiting').length}>
-      <FollowUpList waits={waits} patients={[patient]} today={today} save={save} from="patient" />
+      <FollowUpList waits={waits} patients={[patient]} appointments={records.appointments} today={today} save={save} from="patient" />
       <div className="row-actions">
         <ButtonLink to={href + '/responses/new'} icon={Plus} secondary>{t('Add follow-up')}</ButtonLink>
         <ButtonLink to={href + '/responses/new?preset=lab'} secondary>{t('Add lab check')}</ButtonLink>

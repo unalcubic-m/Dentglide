@@ -74,7 +74,7 @@ function seed(): PreviewData {
   };
 }
 
-const storageKey = reviewLabReturns ? null : reopenCheckedLab ? 'akisync-preview-daily-lab-inline-v1' : 'akisync-preview-daily-lab-v1';
+const storageKey = reviewLabReturns ? null : reopenCheckedLab ? 'dentglide-preview-daily-lab-inline-v1' : 'dentglide-preview-daily-lab-v1';
 function load(): PreviewData {
   if (!storageKey) return seed();
   try {

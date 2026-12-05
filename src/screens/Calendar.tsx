@@ -21,8 +21,8 @@ import { breakSettingsLink } from './ScheduleSettings';
 import { openRoute } from '../navigation';
 import './calendar.css';
 
-const workingDaysPreference = 'akisync-calendar-working-days-only';
-const viewPreference = 'akisync-calendar-view';
+const workingDaysPreference = 'dentglide-calendar-working-days-only';
+const viewPreference = 'dentglide-calendar-view';
 const viewLabels = { day: 'Daily', three: '3 days', week: 'Weekly view', month: 'Monthly' } as const;
 const conflictLabels = ['Calendar conflict', 'Break conflict', 'Scheduling conflict'] as const;
 const arrows = {

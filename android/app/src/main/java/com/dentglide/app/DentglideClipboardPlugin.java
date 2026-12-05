@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import android.content.ClipData;
 import android.content.ClipDescription;
@@ -10,8 +10,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-@CapacitorPlugin(name = "AkiSyncClipboard")
-public class AkiSyncClipboardPlugin extends Plugin {
+@CapacitorPlugin(name = "DentglideClipboard")
+public class DentglideClipboardPlugin extends Plugin {
     @PluginMethod
     public void copyPatientPhone(PluginCall call) {
         String phone = call.getString("phone", "");

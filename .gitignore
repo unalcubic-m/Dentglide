@@ -5,7 +5,7 @@ dist-android/
 artifacts/
 playwright-report/
 test-results/
-*.akisync
+*.dentglide
 *.sqlite*
 
 .test-android-assets/

@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import android.content.Context;
 import android.database.Cursor;

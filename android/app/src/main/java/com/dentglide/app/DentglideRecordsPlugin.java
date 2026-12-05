@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -19,20 +19,20 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
-@CapacitorPlugin(name = "AkiSyncRecords")
-public class AkiSyncRecordsPlugin extends Plugin {
+@CapacitorPlugin(name = "DentglideRecords")
+public class DentglideRecordsPlugin extends Plugin {
     private static final String FOLDER = "recordsFolder";
     private static final String VERIFIER = "appLock";
     private static final String MIGRATION = "retireOldVault";
-    private static final String LEGACY_DATABASE = "akisync_vault.sqlite";
+    private static final String LEGACY_DATABASE = "dentglide_vault.sqlite";
     private static final int ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private SharedPreferences settings;
 
     @Override
     public void load() {
-        settings = getContext().getSharedPreferences("akisync-settings", 0);
+        settings = getContext().getSharedPreferences("dentglide-settings", 0);
         File[] stale = getContext().getCacheDir().listFiles((directory, name) ->
-            (name.startsWith("akisync-read-") || name.startsWith("akisync-write-")) && name.endsWith(".sqlite"));
+            (name.startsWith("dentglide-read-") || name.startsWith("dentglide-write-")) && name.endsWith(".sqlite"));
         if (stale != null) {
             for (File file : stale) SQLiteDatabase.deleteDatabase(file);
         }

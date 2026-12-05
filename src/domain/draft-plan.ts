@@ -155,7 +155,7 @@ export function draftRoster(records: Records, now: Date) {
     if (wait?.type === 'Patient reply') blocker.type = 'reply';
     else if (wait) {
       blocker.type = wait.type === 'Laboratory return' ? 'lab' : 'other';
-      blocker.waitingDays = Math.max(0, daysBetween(wait.startedOn, today));
+      blocker.waitingDays = daysBetween(wait.startedOn, today);
     }
     const holds = holdsByPatient.get(hold.patientId) ?? [];
     holds.push(blocker);

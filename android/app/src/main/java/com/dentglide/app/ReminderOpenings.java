@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import org.json.JSONArray;
 import org.json.JSONObject;

@@ -21,7 +21,7 @@ const shortDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'shor
 const historyDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 const atDate = (date: string) => new Date(date + 'T12:00:00');
 const slotLabel = (slot: Slot) => `${shortDate.format(atDate(slot.date))} · ${slot.start}–${slot.end}`;
-const estimatesKey = 'akisync-phantom-estimates-v1';
+const estimatesKey = 'dentglide-phantom-estimates-v1';
 const groupHeadings = {
   ready: { label: 'Aktif · Randevuya hazır', icon: CalendarBlank },
   lab: { label: 'Aktif · Laboratuvar bekleyen', icon: Flask },
@@ -85,7 +85,7 @@ function DemandGroup({ id, entries, readyLab, onDate, onEdit }: {
         </div>
         {entry.holds.length > 0 && <ul className="phantom-holds">
           {entry.holds.map((hold, index) => <li key={index}>
-            <span>{holdLabels[hold.type]}</span> · {hold.title}{hold.waitingDays !== undefined && ` · ${hold.waitingDays} gündür bekliyor`}
+            <span>{holdLabels[hold.type]}</span> · {hold.title}{hold.waitingDays !== undefined && ` · ${Math.max(0, hold.waitingDays)} gündür bekliyor`}
           </li>)}
         </ul>}
         {entry.group === 'reply' ? <div className="phantom-unplaced"><small>Yanıt için daha sonra aranabilir</small></div> : entry.suggestion

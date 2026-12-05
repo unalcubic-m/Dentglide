@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import android.app.AlarmManager;
 import android.app.NotificationChannel;
@@ -15,7 +15,7 @@ import org.json.JSONObject;
 import java.util.Calendar;
 
 final class DailyLabReminder {
-    static final String ACTION = "com.akisync.offline.CHECK_DAILY_LAB";
+    static final String ACTION = "com.dentglide.app.CHECK_DAILY_LAB";
     private static final String EXPECTED = "expectedDailyLabTime";
     private static final String CHANNEL = "daily-lab-check";
     private static final String LAST_DELIVERED = "lastDailyLabReminder";
@@ -41,7 +41,7 @@ final class DailyLabReminder {
         String today = date(now);
         boolean enabled = records != null && (settings == null || settings.optBoolean("enabled", true));
         boolean closed = check != null && today.equals(check.optString("date"));
-        SharedPreferences preferences = context.getSharedPreferences("akisync-settings", Context.MODE_PRIVATE);
+        SharedPreferences preferences = context.getSharedPreferences("dentglide-settings", Context.MODE_PRIVATE);
         if (!enabled || closed) context.getSystemService(NotificationManager.class).cancel(REQUEST_ID);
         if (!enabled) {
             cancelAlarm(context);
@@ -116,7 +116,7 @@ final class DailyLabReminder {
                 context.getString(R.string.daily_lab_reminder_title), NotificationManager.IMPORTANCE_DEFAULT));
             if (notifications.getNotificationChannel(CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
         }
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("akisync://daily-lab"), context, MainActivity.class)
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("dentglide://daily-lab"), context, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent open = PendingIntent.getActivity(context, REQUEST_ID, intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

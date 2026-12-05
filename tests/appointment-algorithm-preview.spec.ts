@@ -32,8 +32,8 @@ async function seedTrial(page: Page, includeAssigned = false) {
   }
   await page.clock.setFixedTime(new Date('2026-11-23T08:00:00+03:00'));
   await page.addInitScript(snapshot => {
-    localStorage.setItem('akisync-language', 'tr');
-    sessionStorage.setItem('akisync-phantom-phone-snapshot-v1', JSON.stringify(snapshot));
+    localStorage.setItem('dentglide-language', 'tr');
+    sessionStorage.setItem('dentglide-phantom-phone-snapshot-v1', JSON.stringify(snapshot));
   }, { revision, records: JSON.stringify(records) });
   await page.goto(preview);
   return page.frameLocator('iframe');
@@ -160,7 +160,7 @@ test.describe('Galaxy preview appointment algorithms', () => {
     await expectSlot(phone, monday, '09:30–11:00');
     await phone.getByRole('button', { name: 'Randevu oluştur', exact: true }).click();
     await expect(page).toHaveURL(/#\/appointments\/(?!new)[^?]+/);
-    const saved = await page.evaluate(key => JSON.parse(sessionStorage.getItem(key)!).appointments, 'akisync-balanced-draft-trial-' + revision);
+    const saved = await page.evaluate(key => JSON.parse(sessionStorage.getItem(key)!).appointments, 'dentglide-balanced-draft-trial-' + revision);
     expect(saved).toContainEqual(expect.objectContaining({ patientId: 'b', date: monday, start: '09:30', end: '11:00' }));
   });
 });

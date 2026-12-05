@@ -20,8 +20,8 @@ export function readRecordsSnapshot(serialized: string) {
   };
 }
 
-const fictionalPreviewKey = 'akisync-fictional-preview-v1';
-export const phoneSnapshotKey = 'akisync-phone-preview-v1';
+const fictionalPreviewKey = 'dentglide-fictional-preview-v1';
+export const phoneSnapshotKey = 'dentglide-phone-preview-v1';
 
 export class PreviewRepository implements Repository {
   constructor(private readonly storage: Storage = localStorage, private readonly key = fictionalPreviewKey) {}

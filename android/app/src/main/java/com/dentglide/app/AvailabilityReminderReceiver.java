@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import android.app.AlarmManager;
 import android.app.NotificationChannel;
@@ -23,7 +23,7 @@ import java.util.concurrent.Executors;
 
 public class AvailabilityReminderReceiver extends BroadcastReceiver {
     static final Object SCHEDULING_LOCK = new Object();
-    private static final String ACTION = "com.akisync.offline.CHECK_AVAILABILITY";
+    private static final String ACTION = "com.dentglide.app.CHECK_AVAILABILITY";
     private static final String CHANNEL = "clinic-availability";
     private static final String EXPECTED_TIME = "expectedTime";
     private static final String TAG = "AvailabilityReminder";
@@ -85,7 +85,7 @@ public class AvailabilityReminderReceiver extends BroadcastReceiver {
             JSONObject settings = settings(snapshot);
             Calendar now = Calendar.getInstance();
             DailyLabReminder.update(context, snapshot, now, null);
-            // If the AkiSync calendar alone has no qualifying gap, an outside calendar change
+            // If the Dentglide calendar alone has no qualifying gap, an outside calendar change
             // cannot reopen it. A later write reevaluates and restores any remaining checks.
             schedule(context, settings, now, dayWithLocalOpening(snapshot, settings, now) != null);
         } catch (Exception unavailable) {
@@ -94,7 +94,7 @@ public class AvailabilityReminderReceiver extends BroadcastReceiver {
     }
 
     private static SharedPreferences preferences(Context context) {
-        return context.getSharedPreferences("akisync-settings", Context.MODE_PRIVATE);
+        return context.getSharedPreferences("dentglide-settings", Context.MODE_PRIVATE);
     }
 
     private static JSONObject settings(JSONObject records) {
@@ -196,7 +196,7 @@ public class AvailabilityReminderReceiver extends BroadcastReceiver {
         after.setTimeInMillis(from);
         after.add(Calendar.DATE, 1);
         int longest = ReminderOpenings.longestOpening(records, day,
-            AkiSyncCalendarPlugin.readForReminder(context, from, after.getTimeInMillis()), now.getTimeZone());
+            DentglideCalendarPlugin.readForReminder(context, from, after.getTimeInMillis()), now.getTimeZone());
         if (longest < settings.optInt("minimumMinutes", 30)) return;
 
         String stamp = ReminderOpenings.isoDate(expected, now.getTimeZone()) + ' ' + clock(expected, now);

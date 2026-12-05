@@ -7,7 +7,7 @@ type NavigationEntry = {
   fields?: Record<string, unknown>;
 };
 
-const key = 'akisyncNavigation';
+const key = 'dentglideNavigation';
 
 export function readRoute() {
   const hash = window.location.hash.slice(1);

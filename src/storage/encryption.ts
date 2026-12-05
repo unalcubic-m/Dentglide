@@ -8,7 +8,7 @@ const alphabet = /^[A-Za-z0-9+/]+={0,2}$/;
 export const maximumFileBytes = 32 * 1024 * 1024;
 const base64 = z.string().regex(alphabet).refine(value => value.length % 4 === 0);
 const envelopeSchema = z.object({
-  format: z.enum(['akisync-vault', 'akisync-backup']),
+  format: z.enum(['dentglide-vault', 'dentglide-backup']),
   version: z.literal(1),
   salt: base64.length(24),
   iv: base64.length(16),
@@ -76,7 +76,7 @@ export function readEnvelope(serialized: string, format: Format): Envelope {
     if (envelope.format !== format || decode(envelope.salt).length !== 16 || decode(envelope.iv).length !== 12) throw new Error();
     return envelope;
   } catch {
-    throw new Error(format === 'akisync-backup' ? 'Choose a supported Dentglide encrypted backup.' : 'The encrypted vault format is invalid.');
+    throw new Error(format === 'dentglide-backup' ? 'Choose a supported Dentglide encrypted backup.' : 'The encrypted vault format is invalid.');
   }
 }
 
@@ -103,10 +103,10 @@ export async function openRecords(envelope: Envelope, key: EncryptionKey): Promi
 
 export async function makeBackup(records: Records, passphrase: string) {
   requirePassphrase(passphrase);
-  return sealRecords(records, await deriveKey(passphrase), 'akisync-backup');
+  return sealRecords(records, await deriveKey(passphrase), 'dentglide-backup');
 }
 
 export async function readBackup(serialized: string, passphrase: string) {
-  const envelope = readEnvelope(serialized, 'akisync-backup');
+  const envelope = readEnvelope(serialized, 'dentglide-backup');
   return openRecords(envelope, await keyForEnvelope(passphrase, envelope));
 }

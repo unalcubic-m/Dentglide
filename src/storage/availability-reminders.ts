@@ -6,7 +6,7 @@ const bridge = registerPlugin<{
   openNotificationSettings(): Promise<void>;
   exactAlarmAccess(): Promise<{ granted: boolean }>;
   openExactAlarmSettings(): Promise<void>;
-}>('AkiSyncAvailabilityReminders');
+}>('DentglideAvailabilityReminders');
 
 export async function getNotificationAccess() {
   return (await bridge.notificationAccess()).granted;

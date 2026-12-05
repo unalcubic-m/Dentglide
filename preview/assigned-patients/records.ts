@@ -12,7 +12,7 @@ type Snapshot = {
   assignments: Partial<Record<string, Assignment>>;
 };
 
-const storageKey = 'akisync-assigned-patients-mockup-v1';
+const storageKey = 'dentglide-assigned-patients-mockup-v1';
 const listeners = new Set<() => void>();
 
 function exampleSnapshot(): Snapshot {

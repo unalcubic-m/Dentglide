@@ -1,7 +1,8 @@
 import { CalendarBlank, Flask, WarningCircle } from '@phosphor-icons/react';
 import { useRef, useState, type Ref } from 'react';
+import { LabWaitLabel } from '../components/FollowUpDisplay';
 import { ButtonLink, Field } from '../components/ui';
-import { addDays, formatDate, titleDate } from '../domain/dates';
+import { addDays, daysBetween, formatDate, titleDate } from '../domain/dates';
 import type { LabReturnReview as Review } from '../domain/lab-returns';
 import type { Patient, Wait } from '../domain/model';
 import { t } from '../i18n';
@@ -48,7 +49,8 @@ export function LabReturnReview({ review, patient, today, card, busy, onCancel, 
     </dl>
     {pending.length > 0 && <div className="lab-return-review-pending">
       <h4>{t('Pending LabCheck tasks')}</h4>
-      <ul>{pending.map(job => <li key={job.id}><strong>{job.title}</strong>
+      <ul>{pending.map(job => <li key={job.id}>
+        <span><strong>{job.title}</strong><LabWaitLabel days={daysBetween(job.startedOn, today)} /></span>
         <button className="button secondary" type="button" disabled={busy}
           aria-label={t('Mark {patient}, {case} done', { patient: patient.name, case: job.title })}
           onClick={() => onConfirmPending(job)}>{t('Mark done')}</button></li>)}</ul>

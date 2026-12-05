@@ -28,7 +28,7 @@ import { nextSessionEstimate, patientSession, savePatientSession } from './missi
 import { NextSessionPreviewRepository, planningButtonRecords, seedNextStepsExample, seedPlanningOutcomeExamples } from './records';
 
 const planningButton = new URLSearchParams(location.search).get('variant') === 'planning-button';
-const storageKey = planningButton ? 'akisync-planning-button-fictional-v1' : 'akisync-next-session-form-fictional-v1';
+const storageKey = planningButton ? 'dentglide-planning-button-fictional-v1' : 'dentglide-next-session-form-fictional-v1';
 const firstVisit = !sessionStorage.getItem(storageKey);
 if (firstVisit && planningButton) {
   sessionStorage.setItem(storageKey, JSON.stringify(planningButtonRecords()));

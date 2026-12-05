@@ -3,7 +3,7 @@ import { emptyRecords, type Patient, type Records } from '../src/domain/model';
 
 const shell = '/preview/s24-ultra.html?mockup=balanced-draft#';
 const revision = 7131;
-const trialKey = 'akisync-balanced-draft-trial-' + revision;
+const trialKey = 'dentglide-balanced-draft-trial-' + revision;
 const original = { purpose: 'Planlanan işlem', durationMinutes: 180 };
 const assignedOrder = ['ZEYNEP DENİZ', 'BİLGE SU', 'CEREN AK', 'ADA DENİZ'];
 
@@ -36,8 +36,8 @@ function records(): Records {
 async function openPhone(page: Page, route: string, data = records()) {
   await page.clock.setFixedTime(new Date('2026-12-04T08:00:00+03:00'));
   await page.addInitScript(snapshot => {
-    localStorage.setItem('akisync-language', 'tr');
-    sessionStorage.setItem('akisync-phantom-phone-snapshot-v1', JSON.stringify(snapshot));
+    localStorage.setItem('dentglide-language', 'tr');
+    sessionStorage.setItem('dentglide-phantom-phone-snapshot-v1', JSON.stringify(snapshot));
   }, { revision, records: JSON.stringify(data) });
   await page.goto(shell + route);
   return page.frameLocator('iframe');

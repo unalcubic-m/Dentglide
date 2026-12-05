@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.akisync.offline',
+  appId: 'com.dentglide.app',
   appName: 'Dentglide',
   webDir: 'dist-android',
   loggingBehavior: 'none',

@@ -18,7 +18,7 @@ export function assignedPatients(records: Records) {
 }
 
 const roster = z.strictObject({
-  format: z.literal('akisync-patient-list'),
+  format: z.literal('dentglide-patient-list'),
   version: z.literal(1),
   patients: z.array(z.strictObject({
     name: z.string().trim().min(1).max(255).regex(/[\p{L}\p{N}]/u).transform(uppercasePatientName),

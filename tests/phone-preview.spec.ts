@@ -52,8 +52,8 @@ test('the Daily Lab mockup keeps the full Optimum picker and opens on the select
   ];
   records.bookingDurations = { presets: [60, 90, 180], defaultMinutes: 60 };
   await page.addInitScript(data => {
-    localStorage.setItem('akisync-language', 'en');
-    const key = 'akisync-preview-daily-lab-inline-v1';
+    localStorage.setItem('dentglide-language', 'en');
+    const key = 'dentglide-preview-daily-lab-inline-v1';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ records: data,
       notification: { enabled: true, days: [1, 2, 3, 4, 5], time: '10:00' }, buffer: { enabled: true, minutes: 60 } }));
   }, records);

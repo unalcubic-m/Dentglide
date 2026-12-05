@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import android.content.Intent;
 import android.os.Build;
@@ -21,10 +21,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         SplashScreen.installSplashScreen(this);
-        registerPlugin(AkiSyncRecordsPlugin.class);
-        registerPlugin(AkiSyncCalendarPlugin.class);
-        registerPlugin(AkiSyncClipboardPlugin.class);
-        registerPlugin(AkiSyncAvailabilityRemindersPlugin.class);
+        registerPlugin(DentglideRecordsPlugin.class);
+        registerPlugin(DentglideCalendarPlugin.class);
+        registerPlugin(DentglideClipboardPlugin.class);
+        registerPlugin(DentglideAvailabilityRemindersPlugin.class);
         super.onCreate(savedInstanceState);
         if (bridge == null) return;
 

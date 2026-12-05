@@ -4,7 +4,7 @@ import type { Records } from './model';
 
 export function calendarPublishingSnapshot(records: Pick<Records, 'appointments' | 'patients'>, today: string) {
   const yesterday = addDays(today, -1);
-  // AkiSync's appointment dates and clock times use the phone's local time zone.
+  // Dentglide's appointment dates and clock times use the phone's local time zone.
   const cutoff = localTimestamp(yesterday);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const names = new Map(records.patients.map(patient => [patient.id, patient.name]));

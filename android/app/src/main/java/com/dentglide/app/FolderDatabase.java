@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -19,8 +19,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
 final class FolderDatabase {
-    static final String MAIN = "AkiSync.sqlite";
-    static final String RECOVERY = "AkiSync-recovery.sqlite";
+    static final String MAIN = "Dentglide.sqlite";
+    static final String RECOVERY = "Dentglide-recovery.sqlite";
     private static final int MAX_RECORD_BYTES = 32 * 1024 * 1024;
     private static final int MAX_DATABASE_BYTES = 40 * 1024 * 1024;
     private static final int CHUNK_SIZE = 128 * 1024;
@@ -83,7 +83,7 @@ final class FolderDatabase {
         int revision = current.snapshot() == null ? 0 : current.snapshot().revision();
         if (revision != expectedRevision) return false;
         Snapshot next = new Snapshot(revision + 1, records);
-        File stage = File.createTempFile("akisync-write-", ".sqlite", context.getCacheDir());
+        File stage = File.createTempFile("dentglide-write-", ".sqlite", context.getCacheDir());
         try {
             writeSnapshot(stage, next);
             if (current.mainIsCurrent()) {
@@ -104,7 +104,7 @@ final class FolderDatabase {
 
     private Snapshot readDocument(Uri document) throws IOException {
         if (document == null) return null;
-        File stage = File.createTempFile("akisync-read-", ".sqlite", context.getCacheDir());
+        File stage = File.createTempFile("dentglide-read-", ".sqlite", context.getCacheDir());
         try {
             try (InputStream input = resolver.openInputStream(document); OutputStream output = new FileOutputStream(stage)) {
                 copy(input, output);
@@ -154,7 +154,7 @@ final class FolderDatabase {
             db.beginTransaction();
             try {
                 ContentValues metadata = new ContentValues();
-                metadata.put("format", "akisync-records/1");
+                metadata.put("format", "dentglide-records/1");
                 metadata.put("revision", snapshot.revision());
                 metadata.put("checksum", checksum(snapshot));
                 db.insertOrThrow("metadata", null, metadata);
@@ -181,7 +181,7 @@ final class FolderDatabase {
         try (SQLiteDatabase db = SQLiteDatabase.openDatabase(source.getPath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.NO_LOCALIZED_COLLATORS);
              Cursor metadata = db.rawQuery("SELECT format, revision, checksum FROM metadata", null);
              Cursor chunks = db.rawQuery("SELECT position, json FROM records ORDER BY position", null)) {
-            if (!metadata.moveToFirst() || !"akisync-records/1".equals(metadata.getString(0))) throw new IOException("Unknown Dentglide database format.");
+            if (!metadata.moveToFirst() || !"dentglide-records/1".equals(metadata.getString(0))) throw new IOException("Unknown Dentglide database format.");
             int revision = metadata.getInt(1);
             byte[] expected = metadata.getBlob(2);
             if (revision < 1 || metadata.moveToNext()) throw new IOException("Invalid database revision.");

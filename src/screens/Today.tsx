@@ -145,7 +145,7 @@ export default function Today({ records, today, now, outstanding, calendarAccess
             <Pill>{waits.length}</Pill>
             <CaretDown className="opening-caret" size={16} aria-hidden />
           </summary>
-          <FollowUpList patients={records.patients} today={today} waits={waits} save={save} from="today" />
+          <FollowUpList patients={records.patients} appointments={records.appointments} today={today} waits={waits} save={save} from="today" />
           <div className="today-follow-ups-footer"><More to="/work?view=responses">{t('All follow-ups')}</More></div>
         </details>}
         {!tasks.length && !waits.length && !outstanding.length && <Section title={t('Needs attention')}>

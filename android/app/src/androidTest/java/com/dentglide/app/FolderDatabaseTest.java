@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;

@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import android.Manifest;
 import android.app.AlarmManager;
@@ -16,10 +16,10 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
-@CapacitorPlugin(name = "AkiSyncAvailabilityReminders", permissions = {
+@CapacitorPlugin(name = "DentglideAvailabilityReminders", permissions = {
     @Permission(alias = "reminders", strings = Manifest.permission.POST_NOTIFICATIONS),
 })
-public class AkiSyncAvailabilityRemindersPlugin extends Plugin {
+public class DentglideAvailabilityRemindersPlugin extends Plugin {
     @PluginMethod
     public void requestNotificationAccess(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33 && getPermissionState("reminders") != PermissionState.GRANTED) {

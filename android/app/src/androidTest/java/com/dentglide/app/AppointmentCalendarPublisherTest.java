@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -175,11 +175,11 @@ public class AppointmentCalendarPublisherTest {
             assertEquals("UTC", saved.get(allDayStart).zone());
             assertEquals(fullDays.end(), saved.get(allDayStart).end());
             assertEquals(Events.AVAILABILITY_BUSY, saved.get(allDayStart).availability());
-            assertTrue(saved.get(start).marker().startsWith("akisync."));
+            assertTrue(saved.get(start).marker().startsWith("dentglide."));
             assertNull(saved.get(start).description());
             assertNull(saved.get(start).location());
             assertCalendarRead(publisher, resolver, CUTOFF + DAY, saved.get(start).id(), source.id());
-            var anonymous = AkiSyncCalendarPlugin.readInstances(resolver, start, start + hour, publisher.excludedCalendarIds(),
+            var anonymous = DentglideCalendarPlugin.readInstances(resolver, start, start + hour, publisher.excludedCalendarIds(),
                 Set.of(Long.toString(source.id())), true);
             assertEquals(1, anonymous.length());
             var timing = anonymous.getJSONObject(0);
@@ -284,7 +284,7 @@ public class AppointmentCalendarPublisherTest {
 
     private static void assertCalendarRead(AppointmentCalendarPublisher publisher, ContentResolver resolver,
                                            long date, long publishedId, long otherId) throws Exception {
-        var read = AkiSyncCalendarPlugin.readInstances(resolver, date, date + DAY, publisher.excludedCalendarIds(),
+        var read = DentglideCalendarPlugin.readInstances(resolver, date, date + DAY, publisher.excludedCalendarIds(),
             Collections.emptySet());
         Set<String> ids = new HashSet<>();
         for (int i = 0; i < read.length(); i++) ids.add(read.getJSONObject(i).getString("eventId"));

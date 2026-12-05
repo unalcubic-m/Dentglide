@@ -25,13 +25,17 @@ function byPatient<T extends { patientId: string | null }>(items: T[]) {
   return groups;
 }
 
-export function returnedLabPatients(records: Records, today: string, now: Date) {
+export function lastCompletedVisitDates(appointments: Records['appointments'], today: string) {
   const lastCompletedVisit = new Map<string, string>();
-  for (const visit of records.appointments) {
+  for (const visit of appointments) {
     if (visit.kind !== 'Visit' || visit.status !== 'Completed' || visit.date > today) continue;
     if (visit.date > (lastCompletedVisit.get(visit.patientId) ?? '')) lastCompletedVisit.set(visit.patientId, visit.date);
   }
+  return lastCompletedVisit;
+}
 
+export function returnedLabPatients(records: Records, today: string, now: Date) {
+  const lastCompletedVisit = lastCompletedVisitDates(records.appointments, today);
   const returned = byPatient(records.waits.filter((wait): wait is ReturnedJob =>
     wait.type === 'Laboratory return' && wait.status === 'Resolved' && !!wait.endedOn
     && wait.endedOn <= today && wait.endedOn > (lastCompletedVisit.get(wait.patientId) ?? '')));

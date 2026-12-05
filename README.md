@@ -2,9 +2,7 @@
 
 Dentglide is a personal clinical assistant for dental clinicians, initially focused on prosthodontics. Built for one clinician on one Android phone, it brings patient records and treatment histories, appointments, treatment planning, laboratory returns, follow-ups, tasks, and calendar synchronization into one daily workflow.
 
-The original AkiSync web app and its Django server are retired. Their source is a read-only reference for bringing existing features and behavior to the mobile app. [Historical Django source](https://github.com/unalcubic-m/AkiSync/tree/ecf1eca760a94fc40efd5750711f87434b6e5569)
-
-The app opens in Turkish by default. To follow the English menu names in this guide, select **English** under **İşler → Ayarlar → Dil** on Android or **İşler → Önizleme verileri → Dil** in the browser preview.
+The app opens in Turkish by default. To follow the English menu names in this guide, select **English** under **İşler → Ayarlar → Dil** on Android and in the Galaxy preview, or **İşler → Önizleme verileri → Dil** in the resizable preview.
 
 ## Brand identity
 
@@ -33,7 +31,7 @@ npm run dev
 
 Open the [Galaxy S24 Ultra preview](http://127.0.0.1:5173/preview/s24-ultra.html) for a fixed 384 × 832 portrait view or the [resizable preview](http://127.0.0.1:5173/) to try other sizes. Vite reloads the UI as you edit. To view it from a phone on your local network, run `npm run dev -- --host 0.0.0.0` and use the network URL Vite prints.
 
-The preview seeds fictional records and stores edits in the browser. Use the gear on **Work** to open **Preview data** and reset to the fictional fixtures.
+The preview seeds fictional records and stores edits in the browser. Use the gear on **Work** to open **Settings** in the Galaxy preview or **Preview data** in the resizable preview and reset to the fictional fixtures.
 
 | Screen or behavior | Where to edit |
 | --- | --- |
@@ -86,33 +84,17 @@ npm run android:open
 
 To build a debug APK from the command line, run `./gradlew :app:assembleDebug` from `android` after syncing. The APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-For the workspace-local tools installed under `.android-tools`, run these commands from the mobile directory.
-
-```sh
-export JAVA_HOME="$PWD/.android-tools/jdk"
-export ANDROID_HOME="$PWD/.android-tools/sdk"
-export ANDROID_USER_HOME="$PWD/.android-tools/android-user"
-export GRADLE_USER_HOME="$PWD/.android-tools/gradle"
-export PATH="$PWD/.android-tools/node/bin:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
-npm run android:sync
-(cd android && ./gradlew :app:assembleDebug)
-```
-
 You can copy the generated debug APK to your phone and open it there, or install it with ADB.
 
 ```sh
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-With those environment variables set, this starts the workspace’s Android 15 test emulator.
+To run the app on an emulator, create an Android 15 (API 35) virtual device in Android Studio’s Device Manager and start it.
 
-```sh
-ANDROID_AVD_HOME="$PWD/.android-tools/avd" "$ANDROID_HOME/emulator/emulator" -avd AkiSync_API_35 -no-snapshot -gpu swiftshader
-```
+Dentglide installs under `com.dentglide.app`. The APK packages the frontend and icons for offline use.
 
-The build packages the frontend and icons locally. Dentglide updates AkiSync Go in place under `com.akisync.offline` when signed with the same Android signing key. The existing folder access, database schema, app passphrase, backup formats, and calendar publishing destination carry forward.
-
-On first launch choose or create a dedicated folder on the phone. Dentglide saves readable records in `AkiSync.sqlite` in that folder and uses `AkiSync-recovery.sqlite` to recover from an interrupted write. The selected folder is also the storage root for future patient images. To make a plaintext backup, close Dentglide and copy both SQLite files together. A new installation can open the copied folder.
+On first launch choose or create a dedicated folder on the phone. Dentglide saves readable records in `Dentglide.sqlite` in that folder and uses `Dentglide-recovery.sqlite` to recover from an interrupted write. The selected folder is also the storage root for future patient images. To make a plaintext backup, close Dentglide and copy both SQLite files together. A new installation can open the copied folder.
 
 Open **Settings** with the gear on **Work** to copy records to another folder or turn on the optional app passphrase. The passphrase is off by default. It only controls entry to the app. Anyone who can access the files can read the records.
 
@@ -120,18 +102,18 @@ Under **Work → Settings → Publish to Google Calendar**, choose **Set up publ
 
 Dentglide publishes patient names and appointment times for scheduled and completed visits from midnight yesterday onward in the phone’s scheduling time zone. Earlier published events stay as history. **Saved to the phone calendar** confirms the Android write. Google syncs the change separately, including after the phone reconnects. **Pause publishing** stops writes and keeps the dedicated calendar excluded from Dentglide’s calendar and conflict checks. **Resume publishing** catches up within the current date window.
 
-Under **Work → Settings → Import patient list**, open a JSON file with the format `akisync-patient-list`, version `1`, and a `patients` array of `name` and `status` entries. Use `Active`, `Passive`, or `Assigned` for status. The review defaults to importing Active entries as Assigned. Clear **Import Active entries as Assigned** to use the statuses in the file. Matching names retain their existing records.
+Under **Work → Settings → Import patient list**, open a JSON file with the format `dentglide-patient-list`, version `1`, and a `patients` array of `name` and `status` entries. Use `Active`, `Passive`, or `Assigned` for status. The review defaults to importing Active entries as Assigned. Clear **Import Active entries as Assigned** to use the statuses in the file. Matching names retain their existing records.
 
 To permanently remove one patient and their linked records, open **Patients → [patient] → Edit patient → Delete patient** and confirm.
 
-Existing encrypted vaults can be moved to a selected folder after unlocking with the previous app passphrase. Dentglide verifies the new folder database before retiring the old vault. To import an encrypted backup from the previous version, use **Work → Settings → Restore a backup from an older version**.
+To restore an encrypted Dentglide backup, open **Work → Settings → Restore a backup from an older version**, enter its passphrase, confirm that it should replace the current records, and choose the file.
 
-Use fictional data for debug builds. To verify changes on Android:
+Use fictional data for debug builds. Use the following steps to verify changes on Android.
 
 1. Open a fresh install in airplane mode, choose a folder, and add a fictional record.
 2. Reopen the app and confirm that the file contains the saved record and that the app opens without a passphrase.
 3. Enable a passphrase, verify the unlock screen, then turn it off and relaunch.
-4. Upgrade an earlier install containing fictional data and verify that Dentglide opens its existing records folder with the patients and appointments intact.
+4. Copy the Dentglide records folder to a new location. Select the copy in a fresh installation and verify that the fictional patients and appointments appear.
 5. With a test device connected, run `cd android && ./gradlew connectedDebugAndroidTest` to exercise the plaintext SQLite format and incomplete-write checks.
 6. Using fictional visits on a dedicated Google calendar, check that a visit older than yesterday stays out of the first publish, while visits yesterday, today, and far in the future appear. Rename, reschedule, cancel, and delete visits, then retry and reopen Dentglide to check for duplicates. Move one published visit before the cutoff and check that its old in-window copy disappears.
 7. Make a booking change offline, reconnect, and check the recipient’s Google Calendar Day and Week views. Pause publishing and confirm the local visit appears once and still occupies its slot. Add an overlapping event on another calendar and confirm that Dentglide flags it. Revoke calendar permission and verify that local saves still work and publishing can resume after permission is restored.
@@ -149,4 +131,4 @@ The browser tests cover the first workflow with networking off after preview loa
 
 ## Copyright and licensing
 
-Copyright © 2026 AkiSync. All rights reserved. See [LICENSE](LICENSE) for the terms that apply to this repository.
+Copyright © 2026 Dentglide. All rights reserved. See [LICENSE](LICENSE) for the terms that apply to this repository.

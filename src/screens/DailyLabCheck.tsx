@@ -1,9 +1,10 @@
 import { CaretDown, CaretRight, Check, CheckCircle, Flask, Plus, UserCircle } from '@phosphor-icons/react';
 import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { LabWaitLabel } from '../components/FollowUpDisplay';
 import { Field, newId, PageHeader, path, Pill, value } from '../components/ui';
 import { confirmLab, confirmPatientLab, confirmedLabs, createLabPatient, exactLabPatientMatches,
   labResultToday, labRoute, pendingLabs, recordLabReturn } from '../domain/daily-lab';
-import { titleDate } from '../domain/dates';
+import { daysBetween, titleDate } from '../domain/dates';
 import { labReturnReviews, labReturnsRoute } from '../domain/lab-returns';
 import type { Patient, RecordChange, Records, Wait } from '../domain/model';
 import type { LabResult } from '../domain/notification-settings';
@@ -63,11 +64,15 @@ export function LabCheckShortcut({ records, today, fromWork = false }: { records
   </a>;
 }
 
-function CaseRow({ wait, patient, onDone, busy }: { wait: Wait; patient?: Patient; onDone?: () => void; busy?: boolean }) {
+function CaseRow({ wait, patient, waitingDays, onDone, busy }: {
+  wait: Wait; patient?: Patient; waitingDays?: number; onDone?: () => void; busy?: boolean;
+}) {
   if (!patient) return null;
   return <li className="lab-case">
     <span className={`lab-icon${onDone ? '' : ' lab-icon-green'}`}>{onDone ? <UserCircle size={22} aria-hidden /> : <CheckCircle size={22} weight="fill" aria-hidden />}</span>
-    <div className="lab-case-copy"><a href={path(`/patients/${patient.id}`)}>{patient.name}</a><small>{wait.title}</small></div>
+    <div className="lab-case-copy"><a href={path(`/patients/${patient.id}`)}>{patient.name}</a><small>{wait.title}</small>
+      {waitingDays !== undefined && <LabWaitLabel days={waitingDays} />}
+    </div>
     {onDone ? <button type="button" className="button secondary lab-case-action" disabled={busy}
       aria-label={t('Mark {patient}, {case} done', { patient: patient.name, case: wait.title })} onClick={onDone}>
       <Check size={15} weight="bold" aria-hidden />{t('Mark done')}
@@ -294,6 +299,7 @@ export default function DailyLabCheck({ records, today, now, back, save, onClose
     <section aria-labelledby="pending-lab-heading">
       <div className="lab-section-heading"><h2 id="pending-lab-heading">{t('Pending LabCheck tasks')}</h2><Pill tone="blue">{pendingLabel(pending.length)}</Pill></div>
       {pending.length ? <ul className="panel lab-list">{pending.map(wait => <CaseRow key={wait.id} wait={wait} patient={patientFor(wait)} busy={busy}
+        waitingDays={daysBetween(wait.startedOn, today)}
         onDone={() => void run(async () => {
           const patient = patientFor(wait);
           if (patient && await saveReturn(patient, current => confirmLab(current, wait.id, today))) return labDone(patient.name);

@@ -59,7 +59,7 @@
         ['phantom-calendar', { source: './phantom-calendar/', route: '#/patients' }],
         ['balanced-draft', { source: './phantom-calendar/app.html', route: '#/planning' }],
       ]);
-      const preview = previews.get(mockup) ?? { source: '../', route: '#/today' };
+      const preview = previews.get(mockup) ?? { source: '../?preview=android', route: '#/today' };
       const app = new URL(preview.source, location.href);
       const optimumDemo = mockup === 'compact-appointment' && params.get('scenario') === 'optimum';
       if (optimumDemo) app.searchParams.set('scenario', 'optimum');

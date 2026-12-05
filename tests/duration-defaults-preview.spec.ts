@@ -6,7 +6,7 @@ const preview = '/preview/s24-ultra.html?mockup=balanced-draft#';
 const settingsRoute = '/data/durations';
 const monday = '2026-12-07';
 const revision = 7150;
-const trialKey = 'akisync-balanced-draft-trial-' + revision;
+const trialKey = 'dentglide-balanced-draft-trial-' + revision;
 
 function patient(id: string, name: string, status: Patient['status']): Patient {
   return { id, name, status, createdOn: '2026-10-01', phone: '', email: '', priority: 'Normal',
@@ -43,8 +43,8 @@ function snapshot(): Records {
 async function openSettings(page: Page) {
   await page.clock.setFixedTime(new Date('2026-12-04T08:00:00+03:00'));
   await page.addInitScript(data => {
-    localStorage.setItem('akisync-language', 'tr');
-    sessionStorage.setItem('akisync-phantom-phone-snapshot-v1', JSON.stringify(data));
+    localStorage.setItem('dentglide-language', 'tr');
+    sessionStorage.setItem('dentglide-phantom-phone-snapshot-v1', JSON.stringify(data));
   }, { revision, records: JSON.stringify(snapshot()) });
   await page.goto(preview + settingsRoute);
   return page.frameLocator('iframe');

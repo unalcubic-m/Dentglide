@@ -46,7 +46,8 @@ export function Work({ records, today, save, settingsLabel = 'Settings', view }:
             </select></Field>
           </div>
         </>}
-        <FollowUpList waits={waits} patients={records.patients} today={today} save={save} from={selected ? 'responses' : 'work'} />
+        <FollowUpList waits={waits} patients={records.patients} appointments={records.appointments}
+          today={today} save={save} from={selected ? 'responses' : 'work'} />
       </Section>}
     </div>
   </>;

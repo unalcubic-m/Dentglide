@@ -1,6 +1,6 @@
 import { readRecordsSnapshot } from '../../src/storage/repository';
 
-export const bootSnapshotKey = 'akisync-phantom-phone-snapshot-v1';
+export const bootSnapshotKey = 'dentglide-phantom-phone-snapshot-v1';
 
 export function loadPreview() {
   const saved = sessionStorage.getItem(bootSnapshotKey);

@@ -6,7 +6,7 @@ import { readRecordsSnapshot } from '../src/storage/repository';
 
 const today = '2026-11-23';
 const fixture = () => fictionalRecords(new Date(2026, 10, 23, 8));
-const list = (patients: unknown) => JSON.stringify({ format: 'akisync-patient-list', version: 1, patients });
+const list = (patients: unknown) => JSON.stringify({ format: 'dentglide-patient-list', version: 1, patients });
 
 describe('patient list import', () => {
   it('preserves matching records, keeps supplied statuses and is safe to repeat', () => {

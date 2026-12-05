@@ -13,14 +13,17 @@ export default function Preview({ snapshotKey = phoneSnapshotKey, appointmentPla
   const phoneRepository = useMemo(() => new PreviewRepository(sessionStorage, snapshotKey), [snapshotKey]);
   const [usingPhoneSnapshot, setUsingPhoneSnapshot] = useState(() => sessionStorage.getItem(snapshotKey) !== null);
   const repository = usingPhoneSnapshot ? phoneRepository : fictionalRepository;
-  return <App key={String(usingPhoneSnapshot)} repository={repository} appointmentPlanning={appointmentPlanning} previewStatus={usingPhoneSnapshot ? 'Phone snapshot' : undefined}
+  const androidPreview = new URLSearchParams(window.location.search).get('preview') === 'android';
+  const planning = androidPreview || appointmentPlanning;
+  return <App key={String(usingPhoneSnapshot)} repository={repository} appointmentPlanning={planning} openingCalls={androidPreview}
+    groupedFollowUps={androidPreview} previewStatus={usingPhoneSnapshot ? 'Phone snapshot' : undefined}
     dataPanel={({ refresh }) => <>
-    <PageHeader title={t(appointmentPlanning ? 'Settings' : 'Preview data')} back="/work" />
+    <PageHeader title={t(planning ? 'Settings' : 'Preview data')} back="/work" />
     <div className="setup-panel"><LanguageSelect /></div>
     <ButtonLink to="/data/notifications" secondary>{t('Notifications')}</ButtonLink>
     <ButtonLink to="/data/event-buffer" secondary>{t('Calendar event buffer')}</ButtonLink>
     <ButtonLink to="/data/durations" secondary>{t('Appointment durations')}</ButtonLink>
-    {appointmentPlanning && <ButtonLink to="/data/appointment-algorithm" secondary>{bookingAlgorithmSettingsTitle()}</ButtonLink>}
+    {planning && <ButtonLink to="/data/appointment-algorithm" secondary>{bookingAlgorithmSettingsTitle()}</ButtonLink>}
     <ButtonLink to="/data/availability" secondary>{t('Availability alerts')}</ButtonLink>
     {usingPhoneSnapshot
       ? <RecordForm submit={t('Discard phone snapshot')} onSave={async () => {

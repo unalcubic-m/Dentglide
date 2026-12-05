@@ -4,7 +4,7 @@ import { emptyRecords, type Patient, type Records } from '../src/domain/model';
 const preview = '/preview/s24-ultra.html?mockup=balanced-draft#/today';
 const date = '2026-11-24';
 const revision = 7100;
-const trialKey = 'akisync-balanced-draft-trial-' + revision;
+const trialKey = 'dentglide-balanced-draft-trial-' + revision;
 const fullOpening = '08:30–09:45';
 const overrideLabel = 'Bu randevu için 75 dk kullan';
 const firstBackground = 'Sabah randevularını tercih ediyor.\nGirişte zili çalacak.';
@@ -45,8 +45,8 @@ async function openToday(page: Page, { allTooLong = false, allBlocked = false, s
   }
   await page.clock.setFixedTime(new Date('2026-11-23T08:00:00+03:00'));
   await page.addInitScript(snapshot => {
-    localStorage.setItem('akisync-language', 'tr');
-    sessionStorage.setItem('akisync-phantom-phone-snapshot-v1', JSON.stringify(snapshot));
+    localStorage.setItem('dentglide-language', 'tr');
+    sessionStorage.setItem('dentglide-phantom-phone-snapshot-v1', JSON.stringify(snapshot));
   }, { revision, records: JSON.stringify(records) });
   await page.goto(preview);
   return page.frameLocator('iframe');

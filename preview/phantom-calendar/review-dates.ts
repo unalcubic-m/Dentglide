@@ -1,7 +1,7 @@
 import { emptyReviewedDates, type ReviewedDates } from '../../src/domain/draft-review-dates';
 export * from '../../src/domain/draft-review-dates';
 
-const reviewedDatesKey = 'akisync-phantom-reviewed-dates-v1';
+const reviewedDatesKey = 'dentglide-phantom-reviewed-dates-v1';
 
 export function readReviewedDates(): ReviewedDates {
   try {

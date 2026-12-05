@@ -32,7 +32,7 @@ type CalendarBridge = {
   addListener(event: 'calendarChanged', callback: () => void): Promise<PluginListenerHandle>;
 };
 
-const bridge = registerPlugin<CalendarBridge>('AkiSyncCalendar');
+const bridge = registerPlugin<CalendarBridge>('DentglideCalendar');
 let accessRequest: ReturnType<CalendarBridge['requestAccess']> | undefined;
 export function requestCalendarAccess(automatic = false) {
   accessRequest ??= bridge.requestAccess({ automatic }).finally(() => { accessRequest = undefined; });

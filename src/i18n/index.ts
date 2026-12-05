@@ -3,7 +3,7 @@ import { turkish } from './tr';
 export type Locale = 'tr' | 'en';
 export type Message = keyof typeof turkish;
 export type MessageValues = Record<string, string | number>;
-const languagePreferenceKey = 'akisync-language';
+const languagePreferenceKey = 'dentglide-language';
 const defaultLocale: Locale = 'tr';
 const listeners = new Set<() => void>();
 

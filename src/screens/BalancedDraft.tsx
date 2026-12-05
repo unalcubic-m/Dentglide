@@ -1,4 +1,6 @@
 import { CalendarPlus, CaretRight } from '@phosphor-icons/react';
+import { Fragment } from 'react';
+import { LabWaitLabel } from '../components/FollowUpDisplay';
 import { path, PatientAssignmentDate, Pill } from '../components/ui';
 import type { BalancedDraftState } from '../components/useBalancedDraft';
 import { formatDate } from '../domain/dates';
@@ -64,7 +66,10 @@ export function DraftGroups({ plan }: { plan: CalendarPlan }) {
           </a>
           {patient.status === 'Assigned' && <small><PatientAssignmentDate assignedOn={patient.assignedOn} /></small>}
           {entry.purpose && <small>{entry.purpose}</small>}
-          {entry.holds.map((hold, index) => <small key={index}>{hold.title}</small>)}
+          {entry.holds.map((hold, index) => <Fragment key={index}>
+            <small>{hold.title}</small>
+            {hold.type === 'lab' && hold.waitingDays !== undefined && <LabWaitLabel days={hold.waitingDays} />}
+          </Fragment>)}
           {entry.suggestion ? <SuggestedVisitLink entry={entry} /> : group !== 'reply' &&
             <small>{t('No suitable draft slot')}</small>}
         </li>;

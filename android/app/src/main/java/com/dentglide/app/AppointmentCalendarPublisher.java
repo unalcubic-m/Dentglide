@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import android.content.ContentResolver;
 import android.content.ContentProviderOperation;
@@ -38,7 +38,7 @@ final class AppointmentCalendarPublisher {
     private static final String REFERENCES = "calendarPublishingEvents:";
     private static final String UNAVAILABILITY_SETTINGS = "calendarPublishingUnavailability";
     private static final String UNAVAILABILITY_REFERENCES = "calendarPublishingUnavailabilityEvents:";
-    private static final String URI_PREFIX = "akisync://published/";
+    private static final String URI_PREFIX = "dentglide://published/";
     private static final String[] CALENDAR_COLUMNS = {
         Calendars._ID, Calendars.ACCOUNT_NAME, Calendars.CALENDAR_DISPLAY_NAME,
         Calendars._SYNC_ID, Calendars.NAME, Calendars.SYNC_EVENTS, Calendars.CALENDAR_ACCESS_LEVEL,
@@ -187,7 +187,7 @@ final class AppointmentCalendarPublisher {
         return preferences.getBoolean(ENABLED, false);
     }
 
-    /** Reconcile only AkiSync rows inside the same date window as the saved visits. */
+    /** Reconcile only Dentglide rows inside the same date window as the saved visits. */
     synchronized void publish(Calendar destination, List<Visit> visits, long cutoff, String zone) {
         String secret = publishingSecret();
         String prefix = publishingPrefix(secret);
@@ -225,7 +225,7 @@ final class AppointmentCalendarPublisher {
         for (Map.Entry<String, Visit> entry : desired.entrySet()) {
             Visit visit = entry.getValue();
             // A fresh UID allows a visit moved back into the window to coexist with its archived copy.
-            String marker = prefix + entry.getKey() + "." + UUID.randomUUID() + "@akisync.local";
+            String marker = prefix + entry.getKey() + "." + UUID.randomUUID() + "@dentglide.local";
             ContentValues values = details(visit, zone);
             values.put(Events.CALENDAR_ID, destination.id());
             // The marker is written in the same provider operation as the event.
@@ -291,7 +291,7 @@ final class AppointmentCalendarPublisher {
         List<Reference> insertions = new ArrayList<>();
         for (Map.Entry<String, Unavailability> entry : desired.entrySet()) {
             Unavailability block = entry.getValue();
-            String marker = prefix + entry.getKey() + "." + UUID.randomUUID() + "@akisync.local";
+            String marker = prefix + entry.getKey() + "." + UUID.randomUUID() + "@dentglide.local";
             ContentValues values = unavailabilityDetails(block, zone, title, color);
             values.put(Events.CALENDAR_ID, destination.id());
             values.put(Events.UID_2445, marker);
@@ -406,12 +406,12 @@ final class AppointmentCalendarPublisher {
     }
 
     private static String publishingPrefix(String secret) {
-        return "akisync." + uuid("publisher:" + secret) + ".";
+        return "dentglide." + uuid("publisher:" + secret) + ".";
     }
 
     private static boolean isMarker(String marker, String prefix) {
-        return marker != null && marker.startsWith(prefix) && marker.endsWith("@akisync.local")
-            && marker.length() == prefix.length() + 36 + 1 + 36 + "@akisync.local".length();
+        return marker != null && marker.startsWith(prefix) && marker.endsWith("@dentglide.local")
+            && marker.length() == prefix.length() + 36 + 1 + 36 + "@dentglide.local".length();
     }
 
     private List<Reference> savedReferences(String key, long cutoff) {

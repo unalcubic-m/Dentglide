@@ -27,14 +27,14 @@
     // Start with a version-1 snapshot that predates patient availability.
     callTest.write(0, JSON.stringify(sample));
   }
-  localStorage.setItem('akisync-language', 'en');
+  localStorage.setItem('dentglide-language', 'en');
   const methods = (...names) => names.map(name => ({name, rtype: 'promise'}));
   const listener = { name: 'addListener', rtype: 'callback' };
   window.androidBridge = {};
   window.Capacitor = {
     PluginHeaders: [
-      {name: 'AkiSyncRecords', methods: methods('configuration', 'inspectFolder', 'readRecords', 'writeRecords')},
-      {name: 'AkiSyncCalendar', methods: [...methods('requestAccess', 'events', 'publishingSettings', 'removeListener'), listener]},
+      {name: 'DentglideRecords', methods: methods('configuration', 'inspectFolder', 'readRecords', 'writeRecords')},
+      {name: 'DentglideCalendar', methods: [...methods('requestAccess', 'events', 'publishingSettings', 'removeListener'), listener]},
       {name: 'App', methods: [...methods('getLaunchUrl', 'removeListener'), listener]},
     ],
     nativeCallback: async () => 'test-listener',

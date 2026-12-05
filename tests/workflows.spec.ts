@@ -7,7 +7,7 @@ import { jumpToCalendarDate } from './calendar';
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-23T08:00:00+03:00'));
-  await page.addInitScript(() => localStorage.setItem('akisync-language', 'en'));
+  await page.addInitScript(() => localStorage.setItem('dentglide-language', 'en'));
   await page.route('**/*', route => {
     if (new URL(route.request().url()).hostname === '127.0.0.1') void route.continue();
     else void route.abort();
@@ -49,7 +49,7 @@ test('booking patient picker waits for input, ranks matches, and preserves the a
     { ...example, id: 'match-passive', name: 'İpek Çelik', phone: '+90 (532) 555-1002', status: 'Passive' },
     ...Array.from({ length: 7 }, (_, index) => ({ ...example, id: `match-${index}`, name: `İpek Yılmaz ${index + 1}`, phone: '' })),
   );
-  await page.addInitScript(data => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data)), records);
+  await page.addInitScript(data => localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data)), records);
   await page.goto('/#/appointments/new?from=today');
   const trigger = page.getByRole('button', { name: /^Patient / });
   const visitTitle = page.getByLabel('Visit title');
@@ -154,7 +154,7 @@ test('patient search groups highlighted note matches and opens the selected note
     })),
     { ...note, id: 'search-passive-note', patientId: 'demo-lena', title: 'Kurgusal kontrol kaydı', body: noteBody('Yeşil') },
   );
-  await page.addInitScript(data => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data)), records);
+  await page.addInitScript(data => localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data)), records);
   await page.goto('/#/patients');
 
   const search = page.getByRole('searchbox', { name: 'Search patients' });
@@ -209,7 +209,7 @@ test('patient search opens matches in appointments, follow-ups, tasks, alerts, a
     { id: 'search-patient-task', patientId: 'demo-ada', title: 'Review materials', notes: `Verify the fictional ${match}.`, completedOn: null, blocks: false },
     { id: 'search-clinic-task', patientId: null, title: 'Clinic-only reminder', notes: `Check the fictional ${match}.`, completedOn: null, blocks: false },
   );
-  await page.addInitScript(data => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data)), records);
+  await page.addInitScript(data => localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data)), records);
   await page.goto('/#/patients');
 
   const search = page.getByRole('searchbox', { name: 'Search patients' });
@@ -347,7 +347,7 @@ test('Optimum leaves a three-hour opening and Earlier steps back to the first fi
     { date: '2026-11-30', windows: [{ start: '09:00', end: '11:00' }] },
     { date: '2026-12-01', windows: [{ start: '09:00', end: '12:05' }] },
   ];
-  await page.addInitScript(data => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data)), { ...records, bookingDurations: settings });
+  await page.addInitScript(data => localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data)), { ...records, bookingDurations: settings });
   await page.goto('/#/appointments/new?from=today');
 
   const summary = page.locator('#booking-slot-summary');
@@ -406,7 +406,7 @@ test('Later picks the tightest later opening and stops after the extra working d
     { date: '2026-12-01', windows: [{ start: '09:00', end: '12:05' }] },
     { date: '2026-12-02', windows: [{ start: '09:00', end: '10:00' }] },
   ];
-  await page.addInitScript(data => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data)), {
+  await page.addInitScript(data => localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data)), {
     ...records,
     bookingDurations: { presets: [60, 90, 180], defaultMinutes: 60 },
   });
@@ -481,7 +481,7 @@ test('customizing the default duration affects new bookings and Calendar opens O
 test('a short opening keeps the 90-minute estimate until a shorter time is chosen', async ({ page }) => {
   const records = fictionalRecords(new Date('2026-11-23T08:00:00+03:00'));
   records.patients.push({ ...records.patients[0], id: 'demo-assigned', status: 'Assigned' });
-  await page.addInitScript(data => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data)), records);
+  await page.addInitScript(data => localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data)), records);
 
   await page.goto('/#/today');
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible({ timeout: 10_000 });
@@ -501,7 +501,7 @@ test('balanced draft slots prefill the patient and entire session and preserve b
   const records = fictionalRecords(new Date('2026-11-23T08:00:00+03:00'));
   records.waits[0] = { ...records.waits[0], type: 'Laboratory return', title: 'Laboratory framework' };
   await page.addInitScript(data => {
-    if (!localStorage.getItem('akisync-fictional-preview-v1')) localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data));
+    if (!localStorage.getItem('dentglide-fictional-preview-v1')) localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data));
   }, records);
   const patientId = records.waits[0].patientId;
   const slot = { date: '2026-11-24', start: '13:00', end: '17:00' };
@@ -513,11 +513,11 @@ test('balanced draft slots prefill the patient and entire session and preserve b
     await expect(page.getByRole('link', { name: 'Back' })).toHaveAttribute('href', from === 'calendar' ? '#/calendar?date=' + slot.date : '#/planning');
     await expect(page.getByText('Booking is blocked by: Laboratory framework.')).toBeVisible();
   }
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!).appointments.length)).toBe(records.appointments.length);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dentglide-fictional-preview-v1')!).appointments.length)).toBe(records.appointments.length);
   await page.getByLabel('Blocking waits exception reason').fill('Confirmed with the laboratory');
   await page.getByRole('button', { name: 'Book visit' }).click();
   await expect(page).toHaveURL(/#\/appointments\/(?!new)[^?]+\?from=planning$/);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!).appointments);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('dentglide-fictional-preview-v1')!).appointments);
   expect(saved).toContainEqual(expect.objectContaining({ patientId, ...slot, kind: 'Visit', status: 'Scheduled' }));
 });
 
@@ -527,7 +527,7 @@ test('Planning uses treatment start dates only after every ranked active patient
   data.patients.push({ ...data.patients[3], id: 'second-ranked', name: 'SECOND PATIENT' });
   data.treatments.push({ ...data.treatments[0], id: 'recorded-start', patientId: 'demo-ada', startedOn: '2026-10-01' });
   await page.addInitScript(records => {
-    if (!localStorage.getItem('akisync-fictional-preview-v1')) localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(records));
+    if (!localStorage.getItem('dentglide-fictional-preview-v1')) localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(records));
   }, data);
   await page.goto('/#/planning');
   await expect(page.getByRole('heading', { name: 'Planning', exact: true })).toBeVisible({ timeout: 20_000 });
@@ -568,7 +568,7 @@ test('a large active queue opens its provisional slots from Planning and Calenda
     waits: patients.map(patient => ({ ...records.waits[0], id: `lab-${patient.id}`, patientId: patient.id,
       type: 'Laboratory return' as const, title: 'Awaiting laboratory return' })),
   };
-  await page.addInitScript(fixture => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(fixture)), data);
+  await page.addInitScript(fixture => localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(fixture)), data);
   await page.goto('/#/planning');
   const planningSlots = page.getByRole('link', { name: /^Open suggested appointment for DRAFT PATIENT / });
   await expect(planningSlots).toHaveCount(patients.length, { timeout: 30_000 });
@@ -593,7 +593,7 @@ test('a large active queue opens its provisional slots from Planning and Calenda
   await calendarLink.click();
   await expectBookingTime(page, day, time);
   await expect(page.getByRole('button', { name: 'Patient ' + patient.name, exact: true })).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!).appointments)).toEqual([]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dentglide-fictional-preview-v1')!).appointments)).toEqual([]);
 });
 
 test('book from a Today opening on its selected date with a suggested patient', async ({ page }) => {
@@ -604,7 +604,7 @@ test('book from a Today opening on its selected date with a suggested patient', 
       kind: 'Block', patientId: null, status: 'Blocked time', procedure: '', notes: '', exceptions: [] });
   }
   await page.addInitScript(data => {
-    if (!localStorage.getItem('akisync-fictional-preview-v1')) localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data));
+    if (!localStorage.getItem('dentglide-fictional-preview-v1')) localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data));
   }, records);
   await page.goto('/#/today');
   await page.getByText('90 min open tomorrow').click();
@@ -651,7 +651,7 @@ test('Today limits availability by calendar and working days and stores reminder
   records.appointments = [];
   records.workingHours = [1, 2, 3].map(day => ({ day, start: '09:00', end: '11:00' }));
   await page.clock.setFixedTime(now);
-  await page.addInitScript(data => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data)), records);
+  await page.addInitScript(data => localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data)), records);
   await page.goto('/#/today');
 
   const openings = page.locator('details.today-openings');
@@ -708,12 +708,12 @@ test('Nothing arrived hides the Today shortcut and leaves the lab screen usable 
     { ...lab, id: 'test-lab-retainer', patientId: 'demo-ada', title: 'Retainer' });
   records.dailyLabReminder = { enabled: true, time: '14:00', days: [1, 2] };
   await page.addInitScript(data => {
-    const key = 'akisync-fictional-preview-v1';
+    const key = 'dentglide-fictional-preview-v1';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
   }, records);
   await page.goto('/#/today');
   const shortcut = page.getByRole('link', { name: /^Daily Laboratory Check/ });
-  const storedRecords = () => page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!)) as Promise<typeof records>;
+  const storedRecords = () => page.evaluate(() => JSON.parse(localStorage.getItem('dentglide-fictional-preview-v1')!)) as Promise<typeof records>;
   const checked = { date: '2026-11-23', result: 'nothing' };
   await shortcut.click();
   await page.getByRole('button', { name: 'Nothing arrived' }).click();
@@ -799,10 +799,10 @@ test('lab return review prevents repeat saves and offers the patient’s appoint
   const earlier = { ...crown, id: 'lab-bridge', patientId: 'demo-ada', title: 'Zirconia bridge', endedOn: '2026-11-20' };
   records.waits.push(crown, pending, other, earlier);
   await page.addInitScript(data => {
-    const key = 'akisync-fictional-preview-v1';
+    const key = 'dentglide-fictional-preview-v1';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
   }, records);
-  const savedRecords = () => page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!)) as Promise<typeof records>;
+  const savedRecords = () => page.evaluate(() => JSON.parse(localStorage.getItem('dentglide-fictional-preview-v1')!)) as Promise<typeof records>;
 
   await page.goto('/#/daily-lab?from=responses');
   await page.getByText('Add Missing Patients / LabCheck Tasks').click();
@@ -919,7 +919,7 @@ test('split working hours offer first, last and buffered middle appointment bloc
   records.appointments = [];
   records.hoursOverrides.push({ date, windows: [{ start: '08:30', end: '11:40' }, { start: '13:00', end: '17:00' }] });
   await page.clock.setFixedTime(now);
-  await page.addInitScript(data => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data)), records);
+  await page.addInitScript(data => localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data)), records);
   await page.goto('/#/appointments/new?from=today');
   await expectBookingTime(page, date, '08:30–10:00');
 
@@ -1025,7 +1025,7 @@ test('completing a visit offers booking for the newly eligible patient', async (
   await page.reload();
   await expect(page.locator('.row-heading .pill')).toHaveText('Completed');
   await expect(plan).toHaveCount(0);
-  const saved: Records = await page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!));
+  const saved: Records = await page.evaluate(() => JSON.parse(localStorage.getItem('dentglide-fictional-preview-v1')!));
   expect(saved.appointments.find(item => item.id === 'demo-1')).not.toHaveProperty('nextSession');
   await page.getByRole('link', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Awaiting appointment outcomes' })).toBeVisible();
@@ -1084,7 +1084,7 @@ test('outcome filters, appointment details and confirmed deletion preserve linke
   records.notes.push({ ...records.notes[0], id: 'linked-note', date: visit.date, appointmentId: visit.id,
     title: 'Retained encounter note', body: 'Keep this note on the patient record.' });
   await page.addInitScript(data => {
-    const key = 'akisync-fictional-preview-v1';
+    const key = 'dentglide-fictional-preview-v1';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
   }, records);
   await page.goto('/#/today');
@@ -1180,7 +1180,7 @@ test('completing with a lab follow-up can record the next session on the finishe
   await expect(page.getByText(/Crown try-in/)).toBeVisible();
   await expect(plan).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Ready to book' })).toHaveCount(0);
-  const saved: Records = await page.evaluate(() => JSON.parse(localStorage.getItem('akisync-fictional-preview-v1')!));
+  const saved: Records = await page.evaluate(() => JSON.parse(localStorage.getItem('dentglide-fictional-preview-v1')!));
   expect(saved.appointments.filter(item => item.patientId === 'demo-mira')).toMatchObject([
     { id: 'demo-1', status: 'Completed', nextSession: { purpose: 'Crown try-in', durationMinutes: 75 } },
   ]);
@@ -1276,7 +1276,7 @@ test('a lab check tracks a patient’s laboratory return and releases the bookin
   records.tasks.push({ id: 'prior-blocker', patientId: 'demo-ada', title: 'Confirm visit details', notes: '',
     completedOn: '2026-11-23', blocks: true });
   await page.addInitScript(data => {
-    const key = 'akisync-fictional-preview-v1';
+    const key = 'dentglide-fictional-preview-v1';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
   }, records);
   const main = page.getByRole('navigation', { name: 'Main navigation' });
@@ -1392,8 +1392,8 @@ test('open tasks drive the attention count and patient task holds follow complet
   await blocksTask.uncheck();
   await page.getByRole('button', { name: 'Save follow-up' }).click();
   await expect(page.getByRole('heading', { name: 'Work', exact: true })).toBeVisible();
-  if (process.env.AKISYNC_TEST_SCREENSHOTS) {
-    await page.screenshot({ path: '/tmp/akisync-work-mobile.png', fullPage: true });
+  if (process.env.DENTGLIDE_TEST_SCREENSHOTS) {
+    await page.screenshot({ path: '/tmp/dentglide-work-mobile.png', fullPage: true });
   }
 
   await main.getByRole('link', { name: 'Today' }).click();
@@ -1457,8 +1457,8 @@ test('agenda layout fits desktop and narrow screens in both orientations', async
     await expect(page.getByRole('heading', { name: 'Today’s agenda' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'New appointment' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-    if (process.env.AKISYNC_TEST_SCREENSHOTS) {
-      await page.screenshot({ path: `/tmp/akisync-today-${viewport.width}.png`, fullPage: true });
+    if (process.env.DENTGLIDE_TEST_SCREENSHOTS) {
+      await page.screenshot({ path: `/tmp/dentglide-today-${viewport.width}.png`, fullPage: true });
     }
   }
 });
@@ -1477,7 +1477,7 @@ test('the working-days filter keeps off-day patient visits and follows schedule 
     { id: 'week-off', title: 'Clinic closed', from: '2026-12-07', through: '2026-12-13', hours: null },
   ];
   await page.addInitScript(data => {
-    if (!localStorage.getItem('akisync-fictional-preview-v1')) localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data));
+    if (!localStorage.getItem('dentglide-fictional-preview-v1')) localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data));
   }, records);
   await page.setViewportSize({ width: 384, height: 832 });
   await page.goto('/#/calendar');
@@ -1536,7 +1536,7 @@ test('the working-days filter keeps off-day patient visits and follows schedule 
 test('the working-days filter shows every day for a seven-day clinic', async ({ page }) => {
   const records = fictionalRecords(new Date('2026-11-23T08:00:00+03:00'));
   records.workingHours = Array.from({ length: 7 }, (_, day) => ({ day, start: '09:00', end: '17:00' }));
-  await page.addInitScript(data => localStorage.setItem('akisync-fictional-preview-v1', JSON.stringify(data)), records);
+  await page.addInitScript(data => localStorage.setItem('dentglide-fictional-preview-v1', JSON.stringify(data)), records);
   await page.goto('/#/calendar');
   await calendarLayout(page).selectOption('week');
   await page.getByLabel('Calendar view options').click();

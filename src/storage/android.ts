@@ -17,7 +17,7 @@ type RecordsPlugin = {
   chooseRecordsFile(options: { kind: 'patient-list' | 'legacy-backup' }): Promise<Selection<{ content: string }>>;
 };
 
-export const bridge = registerPlugin<RecordsPlugin>('AkiSyncRecords');
+export const bridge = registerPlugin<RecordsPlugin>('DentglideRecords');
 
 export const folderRepository: Repository = {
   async load() {

@@ -35,17 +35,17 @@ async function mockAndroidBridge(page: Page) {
     w.androidBridge = {};
     w.Capacitor = {
       PluginHeaders: [
-        { name: 'AkiSyncRecords', methods: methods(['configuration', 'chooseFolder', 'inspectFolder', 'setFolder', 'readRecords', 'writeRecords', 'setVerifier', 'chooseRecordsFile']) },
-        { name: 'AkiSyncCalendar', methods: [...methods([
+        { name: 'DentglideRecords', methods: methods(['configuration', 'chooseFolder', 'inspectFolder', 'setFolder', 'readRecords', 'writeRecords', 'setVerifier', 'chooseRecordsFile']) },
+        { name: 'DentglideCalendar', methods: [...methods([
           'requestAccess', 'events', 'setEventIgnored', 'ignoredEventDetails', 'publishingSettings',
           'publishingCalendars', 'configurePublishing', 'publishAppointments', 'configureUnavailability', 'publishUnavailability',
         ]), ...listenerMethods] },
-        { name: 'AkiSyncClipboard', methods: methods(['copyPatientPhone', 'copyAppointmentTime']) },
+        { name: 'DentglideClipboard', methods: methods(['copyPatientPhone', 'copyAppointmentTime']) },
         { name: 'App', methods: listenerMethods },
       ],
       async nativeCallback(plugin: string, _method: string, options: { eventName: string }, callback: (result: object) => void) {
         const id = String(++nextListener);
-        const events = plugin === 'AkiSyncCalendar'
+        const events = plugin === 'DentglideCalendar'
           ? [['test-calendar-change', () => callback({})]] as const
           : options.eventName === 'appUrlOpen'
             ? [['test-app-url-open', (event: Event) => callback((event as CustomEvent).detail)]] as const
@@ -62,11 +62,11 @@ async function mockAndroidBridge(page: Page) {
         enabled?: boolean; calendarId?: string; phone?: string; text?: string; visits?: Array<{ id: string; title: string; start: number; end: number }>;
         from?: number; anonymous?: boolean; preferences?: object; title?: string; blocks?: Array<{ start: number; end: number; allDay: boolean }>;
       }) {
-        if (_plugin === 'AkiSyncClipboard' && method === 'copyPatientPhone') {
+        if (_plugin === 'DentglideClipboard' && method === 'copyPatientPhone') {
           put('mock-copied-phone', opts.phone);
           return;
         }
-        if (_plugin === 'AkiSyncClipboard' && method === 'copyAppointmentTime') {
+        if (_plugin === 'DentglideClipboard' && method === 'copyAppointmentTime') {
           put('mock-copied-time', opts.text);
           return;
         }
@@ -79,7 +79,7 @@ async function mockAndroidBridge(page: Page) {
           put('mock-calendar-automatic', opts.automatic);
           return { access: 'granted' };
         }
-        const destination = { id: '700', name: 'AkiSync Appointments', account: 'test@example.invalid', key: 'sync:test' };
+        const destination = { id: '700', name: 'Dentglide Appointments', account: 'test@example.invalid', key: 'sync:test' };
         const publishing = get('mock-publishing') ?? { enabled: false };
         const unavailability = get('mock-unavailability-preferences') ?? {
           closures: true, breaks: true, external: true, buffers: true, workingHoursOnly: true, horizon: 90,
@@ -153,7 +153,7 @@ async function mockAndroidBridge(page: Page) {
         const folder = get('mock-folder');
         const row = get('mock-sqlite-' + folder);
         if (method === 'configuration') return { folder, verifier: get('mock-verifier'), legacy: false };
-        if (method === 'chooseFolder') return { cancelled: false, uri: get('mock-new-folder') ?? 'Documents/AkiSync-test' };
+        if (method === 'chooseFolder') return { cancelled: false, uri: get('mock-new-folder') ?? 'Documents/Dentglide-test' };
         if (method === 'inspectFolder') return { name: opts.uri, records: get('mock-sqlite-' + opts.uri)?.records };
         if (method === 'setFolder') {
           if (opts.seed) put('mock-sqlite-' + opts.uri, { revision: 1, records: opts.seed });
@@ -190,7 +190,7 @@ test('Android balanced draft checks device events and buffers before prefilling 
     localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(records) }));
     localStorage.setItem('mock-calendar-events', JSON.stringify([event]));
     localStorage.setItem('mock-calendar-access', 'true');
-    localStorage.setItem('akisync-language', 'en');
+    localStorage.setItem('dentglide-language', 'en');
   }, { records, event });
   await page.context().setOffline(true);
   await page.goto('https://localhost/#/planning');
@@ -267,7 +267,7 @@ test('Android booking settings persist and a short opening can use a one-visit o
   const folder = 'Documents/Booking-settings-test';
   await page.addInitScript(({ folder, records }) => {
     if (localStorage.getItem('mock-folder')) return;
-    localStorage.setItem('akisync-language', 'en');
+    localStorage.setItem('dentglide-language', 'en');
     localStorage.setItem('mock-folder', JSON.stringify(folder));
     localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(records) }));
     localStorage.setItem('mock-calendar-access', 'true');
@@ -328,7 +328,7 @@ test('Android opening calls share refusals and guard an assigned offer before a 
   const folder = 'Documents/Opening-call-trial';
   await page.addInitScript(({ folder, records }) => {
     if (localStorage.getItem('mock-folder')) return;
-    localStorage.setItem('akisync-language', 'en');
+    localStorage.setItem('dentglide-language', 'en');
     localStorage.setItem('mock-folder', JSON.stringify(folder));
     localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(records) }));
     localStorage.setItem('mock-calendar-access', 'true');
@@ -413,7 +413,7 @@ test('Android notification confirmation goes back to the screen the user was on'
   await page.goto('https://localhost/#/calendar?date=2026-11-26');
   await page.getByRole('button', { name: 'Klasör seç' }).click();
   await expect(page.getByRole('heading', { name: 'Takvim', exact: true })).toBeVisible();
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent('test-app-url-open', { detail: { url: 'akisync://daily-lab' } })));
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('test-app-url-open', { detail: { url: 'dentglide://daily-lab' } })));
   await expect(page.getByRole('heading', { name: 'Günlük laboratuvar kontrolü' })).toBeVisible();
   await page.getByRole('button', { name: 'Bugün için kapat' }).click();
   await expect(page).toHaveURL(/#\/calendar\?date=2026-11-26$/);
@@ -455,15 +455,15 @@ test('Android publishes anonymous unavailable times and reconciles source change
   const distant = event('7012', future, '16:00', '18:00');
   const destinationEvent = event('7001', date, '09:00', '10:00', '700');
   await page.addInitScript(({ records, events }) => {
-    const folder = 'Documents/AkiSync-publishing-test';
+    const folder = 'Documents/Dentglide-publishing-test';
     if (localStorage.getItem('mock-folder')) return;
     localStorage.setItem('mock-folder', JSON.stringify(folder));
     localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(records) }));
-    localStorage.setItem('akisync-language', 'en');
+    localStorage.setItem('dentglide-language', 'en');
     localStorage.setItem('mock-calendar-access', 'true');
     localStorage.setItem('mock-calendar-events', JSON.stringify(events));
     localStorage.setItem('mock-publishing', JSON.stringify({ enabled: true, calendar: {
-      id: '700', name: 'AkiSync Appointments', account: 'test@example.invalid', key: 'sync:test',
+      id: '700', name: 'Dentglide Appointments', account: 'test@example.invalid', key: 'sync:test',
     } }));
   }, { records, events: [external, distant, destinationEvent] });
   await page.context().setOffline(true);
@@ -584,6 +584,76 @@ test('Android publishes anonymous unavailable times and reconciles source change
   expect(unexpected).toEqual([]);
 });
 
+test('Android groups follow-ups and shows how long each pending lab job has waited', async ({ page }) => {
+  await mockAndroidBridge(page);
+  const records = emptyRecords();
+  const patient = fictionalRecords(new Date('2026-11-23T08:00:00+03:00')).patients[0];
+  records.patients = [patient];
+  const visit = { id: 'visit', patientId: patient.id, kind: 'Visit' as const, title: 'Kontrol', date: '2026-11-17',
+    start: '09:00', end: '10:00', status: 'Completed' as const, procedure: '', notes: '', exceptions: [] };
+  records.appointments = [visit, { ...visit, id: 'missed', date: '2026-11-22', status: 'No-show' }];
+  const crown: Wait = { id: 'crown', patientId: patient.id, title: 'Kron', type: 'Laboratory return', status: 'Waiting',
+    startedOn: '2026-11-13', reviewOn: null, endedOn: null, blocks: true, notes: '' };
+  records.waits = [
+    { ...crown, id: 'consult', title: 'Konsültasyon', type: 'Consultation', blocks: false },
+    crown,
+    { ...crown, id: 'bridge', title: 'Köprü', startedOn: '2026-11-22', reviewOn: '2026-11-24' },
+    { ...crown, id: 'guard', title: 'Gece plağı', status: 'Resolved', endedOn: '2026-11-23' },
+  ];
+  await page.addInitScript(seed => {
+    if (localStorage.getItem('mock-folder')) return;
+    const folder = 'Documents/Lab-waits-test';
+    localStorage.setItem('mock-folder', JSON.stringify(folder));
+    localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(seed) }));
+    localStorage.setItem('mock-calendar-access', 'true');
+  }, records);
+  const groups = page.getByRole('heading', { name: /^(Laboratuvar takipleri|Diğer takipler)$/ });
+  const labs = page.getByRole('region', { name: 'Laboratuvar takipleri' });
+  const others = page.getByRole('region', { name: 'Diğer takipler' });
+  const labLink = (id: string) => labs.locator('a[href*="/responses/' + id + '"]');
+  const waitAge = 'Lab işi 10 gündür bekleniyor';
+  const history = 'Son randevu 6 gün önce ' + waitAge;
+
+  for (const route of ['/work', '/work?view=responses', '/today', '/attention', '/patients/' + patient.id]) {
+    await page.goto('https://localhost/#' + route);
+    if (route === '/today') await page.locator('.today-follow-ups summary').click();
+    if (route.startsWith('/patients/')) await page.getByRole('tab', { name: 'Takip', exact: true }).click();
+    await expect(groups).toHaveText(['Laboratuvar takipleri', 'Diğer takipler']);
+    await expect(labLink('crown')).toHaveAccessibleDescription(history);
+    await expect(others.getByRole('link')).toContainText('Konsültasyon');
+    await expect(others).not.toContainText(waitAge);
+    const dueOnly = route === '/today' || route === '/attention';
+    await expect(labLink('bridge')).toHaveCount(dueOnly ? 0 : 1);
+    if (route.startsWith('/patients/')) {
+      await expect(labLink('guard')).toContainText('Sonuçlandı');
+      await expect(labLink('guard')).not.toContainText(waitAge);
+    } else {
+      await expect(labLink('guard')).toHaveCount(0);
+    }
+    if (route === '/work') {
+      await labLink('crown').click();
+      await expect(page).toHaveURL(/\/responses\/crown\?from=work$/);
+      await page.getByRole('link', { name: 'Geri', exact: true }).click();
+      await expect(page).toHaveURL(/#\/work$/);
+    }
+  }
+
+  await page.goto('https://localhost/#/planning');
+  const plan = page.getByRole('region', { name: 'Aktif · Laboratuvar bekleyen' });
+  await expect(plan).toContainText(waitAge);
+  await expect(plan).toContainText('Lab işi 1 gündür bekleniyor');
+  await page.goto('https://localhost/#/daily-lab');
+  const pending = page.getByRole('region', { name: 'Bekleyen laboratuvar işleri' });
+  const pendingCrown = pending.getByRole('listitem').filter({ hasText: 'Kron' });
+  await expect(pendingCrown).toContainText(waitAge);
+  await pendingCrown.getByRole('button').click();
+  await expect(pendingCrown).toHaveCount(0);
+  await page.locator('.lab-confirmed summary').click();
+  const confirmed = page.locator('.lab-confirmed').getByRole('listitem').filter({ hasText: 'Kron' });
+  await expect(confirmed).toBeVisible();
+  await expect(confirmed).not.toContainText(waitAge);
+});
+
 test('Android Today cards collapse temporarily and booking clears a callback', async ({ page }) => {
   const unexpected = await mockAndroidBridge(page);
   await page.setViewportSize({ width: 384, height: 832 });
@@ -604,7 +674,7 @@ test('Android Today cards collapse temporarily and booking clears a callback', a
       ...visit, date: '2026-11-24', start: visit.id === 'demo-1' ? '15:00' : '14:00', end: visit.id === 'demo-1' ? '16:00' : '15:00',
     });
   await page.addInitScript(data => {
-    const folder = 'Documents/AkiSync-lab-test';
+    const folder = 'Documents/Dentglide-lab-test';
     if (localStorage.getItem('mock-folder')) return;
     localStorage.setItem('mock-folder', JSON.stringify(folder));
     localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(data) }));
@@ -932,12 +1002,12 @@ test('Android assets choose a folder offline, save readable records and switch t
     window.dispatchEvent(new Event('test-foreground'));
   });
   await expect(page.getByRole('alert')).toHaveText('Allow calendar access in Dentglide’s Android app permissions, then try again.');
-  await page.evaluate(() => localStorage.setItem('mock-new-folder', JSON.stringify('Documents/AkiSync-moved')));
+  await page.evaluate(() => localStorage.setItem('mock-new-folder', JSON.stringify('Documents/Dentglide-moved')));
   await page.getByRole('button', { name: 'Change folder' }).click();
-  await expect(page.getByText('Documents/AkiSync-moved')).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('mock-sqlite-Documents/AkiSync-moved'))).toContain('FİCTİONAL FOLDER MEADOW');
-  expect(await page.evaluate(() => localStorage.getItem('mock-sqlite-Documents/AkiSync-moved'))).toContain('Fictional offline preparation');
-  expect(await page.evaluate(() => localStorage.getItem('mock-sqlite-Documents/AkiSync-moved'))).not.toContain('Fictional meeting');
+  await expect(page.getByText('Documents/Dentglide-moved')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('mock-sqlite-Documents/Dentglide-moved'))).toContain('FİCTİONAL FOLDER MEADOW');
+  expect(await page.evaluate(() => localStorage.getItem('mock-sqlite-Documents/Dentglide-moved'))).toContain('Fictional offline preparation');
+  expect(await page.evaluate(() => localStorage.getItem('mock-sqlite-Documents/Dentglide-moved'))).not.toContain('Fictional meeting');
   await page.evaluate(() => localStorage.removeItem('mock-publishing-denied'));
   await page.getByRole('button', { name: 'Retry publishing' }).click();
   await expect(page.getByText('Saved to the phone calendar. Google syncs separately.')).toBeVisible();
@@ -948,7 +1018,7 @@ test('Android assets choose a folder offline, save readable records and switch t
     const visits = JSON.parse(localStorage.getItem('mock-published-visits')!);
     const events = JSON.parse(localStorage.getItem('mock-calendar-events')!);
     const copy = {
-      id: 'published-today', eventId: 'published-today', calendarId: '700', calendar: 'AkiSync Appointments',
+      id: 'published-today', eventId: 'published-today', calendarId: '700', calendar: 'Dentglide Appointments',
       title: visits[0].title, begin: visits[0].start, end: visits[0].end, allDay: false,
     };
     events.push(copy, { ...copy, id: 'external-overlap', eventId: 'external-overlap', calendarId: '701',
@@ -986,7 +1056,7 @@ test('Android assets choose a folder offline, save readable records and switch t
   await page.reload();
   await expect(page.getByText('Off', { exact: true })).toBeVisible();
   await page.evaluate(() => localStorage.setItem('mock-patient-list', JSON.stringify({
-    format: 'akisync-patient-list',
+    format: 'dentglide-patient-list',
     version: 1,
     patients: [
       { name: 'fictional Folder meadow', status: 'Passive' },
@@ -1023,7 +1093,7 @@ test('Android saves assignment dates and activates on booking or an explicit lab
   records.patients.push(...passiveCases.map(({ id, name }) => ({ ...records.patients[0], id, name, status: 'Passive' as const })));
   await page.addInitScript(seed => {
     const folder = 'Documents/Assigned-test';
-    localStorage.setItem('akisync-language', 'en');
+    localStorage.setItem('dentglide-language', 'en');
     localStorage.setItem('mock-calendar-access', 'true');
     if (localStorage.getItem('mock-folder')) return;
     localStorage.setItem('mock-folder', JSON.stringify(folder));
@@ -1104,7 +1174,7 @@ test('Android appointment calls remember per-day times and share persistent pati
     localStorage.setItem('mock-folder', JSON.stringify(folder));
     localStorage.setItem('mock-sqlite-' + folder, JSON.stringify({ revision: 1, records: JSON.stringify(records) }));
     localStorage.setItem('mock-calendar-access', 'true');
-    localStorage.setItem('akisync-language', 'en');
+    localStorage.setItem('dentglide-language', 'en');
   }, { folder, records });
   const stored = () => page.evaluate(key => JSON.parse(JSON.parse(localStorage.getItem(key)!).records) as Records, 'mock-sqlite-' + folder);
   await page.context().setOffline(true);

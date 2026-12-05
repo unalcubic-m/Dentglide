@@ -142,7 +142,7 @@ export function Attention({ records, today, outstanding, save }: { records: Reco
       <TaskList tasks={openTasks(records.tasks)} patients={records.patients} today={today} save={save} from="attention" />
     </Section>
     <Section title={t('Follow-ups')} action={<More to="/work?view=responses">{t('All follow-ups')}</More>}>
-      <FollowUpList patients={records.patients} today={today} waits={responseReviews(records, today)} save={save} from="attention" />
+      <FollowUpList patients={records.patients} appointments={records.appointments} today={today} waits={responseReviews(records, today)} save={save} from="attention" />
     </Section>
   </>;
 }

@@ -5,7 +5,7 @@ import { normalizePatientSearch } from './workflows';
 
 export const labRoute = '/daily-lab';
 export const labFollowUpsRoute = '/work?view=responses';
-export const labNotificationUrl = 'akisync://daily-lab';
+export const labNotificationUrl = 'dentglide://daily-lab';
 
 export const labResultMessage = (result: LabResult) => ({
   finished: 'Today’s laboratory check is complete.',

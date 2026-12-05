@@ -3,7 +3,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 const clipboard = registerPlugin<{
   copyPatientPhone(options: { phone: string }): Promise<void>;
   copyAppointmentTime(options: { text: string }): Promise<void>;
-}>('AkiSyncClipboard');
+}>('DentglideClipboard');
 
 export async function copyPatientPhone(phone: string) {
   if (Capacitor.getPlatform() === 'android') {

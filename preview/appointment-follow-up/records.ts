@@ -32,7 +32,7 @@ function seed(now = new Date()): Records {
   };
 }
 
-const key = 'akisync-appointment-follow-up-synthetic';
+const key = 'dentglide-appointment-follow-up-synthetic';
 type Draft = { records: Records; closedCalls?: string[] };
 
 function load(): Records {

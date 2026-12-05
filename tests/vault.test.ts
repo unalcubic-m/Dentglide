@@ -7,10 +7,10 @@ const password = 'fictional set of words';
 const records = fictionalRecords(new Date(2026, 10, 23, 8));
 const legacyRecords = { ...records, patients: [{ ...records.patients[0], name: 'Mira Arden' }, ...records.patients.slice(1)] };
 
-describe('migration from encrypted AkiSync files', () => {
+describe('migration from encrypted Dentglide files', () => {
   it('unlocks the previous encrypted SQLite snapshot and normalizes patient names', async () => {
-    const serialized = await sealRecords(legacyRecords, await deriveKey(password), 'akisync-vault');
-    const saved = readEnvelope(serialized, 'akisync-vault');
+    const serialized = await sealRecords(legacyRecords, await deriveKey(password), 'dentglide-vault');
+    const saved = readEnvelope(serialized, 'dentglide-vault');
     await expect(openRecords(saved, await keyForEnvelope('wrong passphrase', saved))).rejects.toThrow('incorrect');
     await expect(openRecords(saved, await keyForEnvelope(password, saved))).resolves.toEqual(records);
   });

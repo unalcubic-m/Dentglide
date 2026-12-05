@@ -1,4 +1,4 @@
-package com.akisync.offline;
+package com.dentglide.app;
 
 import android.Manifest;
 import android.content.ContentResolver;
@@ -30,13 +30,13 @@ import java.util.Set;
 import org.json.JSONException;
 
 @CapacitorPlugin(
-    name = "AkiSyncCalendar",
+    name = "DentglideCalendar",
     permissions = {
         @Permission(alias = "calendar", strings = Manifest.permission.READ_CALENDAR),
         @Permission(alias = "publishCalendar", strings = { Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR }),
     }
 )
-public class AkiSyncCalendarPlugin extends Plugin {
+public class DentglideCalendarPlugin extends Plugin {
     private static final long DAY_MS = 86_400_000L;
     private static final String IGNORED_EVENTS = "ignoredDeviceCalendarEvents";
     private static final String[] TIMING_PROJECTION = {
@@ -303,7 +303,7 @@ public class AkiSyncCalendarPlugin extends Plugin {
 
     static JSArray readForReminder(Context context, long from, long until) {
         if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return new JSArray();
-        SharedPreferences preferences = context.getSharedPreferences("akisync-settings", 0);
+        SharedPreferences preferences = context.getSharedPreferences("dentglide-settings", 0);
         ContentResolver resolver = context.getContentResolver();
         return readInstances(resolver, from, until, new AppointmentCalendarPublisher(resolver, preferences).excludedCalendarIds(),
             preferences.getStringSet(IGNORED_EVENTS, Collections.emptySet()));
@@ -368,7 +368,7 @@ public class AkiSyncCalendarPlugin extends Plugin {
     }
 
     private SharedPreferences preferences() {
-        return getContext().getSharedPreferences("akisync-settings", 0);
+        return getContext().getSharedPreferences("dentglide-settings", 0);
     }
 
     private Set<String> ignoredEvents() {

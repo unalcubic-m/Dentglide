@@ -6,7 +6,7 @@ import { phoneSnapshotKey, readRecordsSnapshot, type Repository } from '../../sr
 const phoneSnapshot = sessionStorage.getItem(phoneSnapshotKey);
 export const hasPhoneSnapshot = phoneSnapshot !== null;
 export const usingPhone = hasPhoneSnapshot && new URLSearchParams(location.search).get('data') !== 'synthetic';
-const draftKey = usingPhone ? 'akisync-lab-returns-phone-draft' : 'akisync-lab-returns-synthetic-draft';
+const draftKey = usingPhone ? 'dentglide-lab-returns-phone-draft' : 'dentglide-lab-returns-synthetic-draft';
 const stored = sessionStorage.getItem(draftKey) ?? (usingPhone ? phoneSnapshot : null);
 let records = stored ? readRecordsSnapshot(stored).records : syntheticLabRecords();
 

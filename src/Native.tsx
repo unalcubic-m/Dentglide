@@ -247,7 +247,7 @@ export default function Native() {
         <h1>{t('Move existing records')}</h1>
         <p>{t('Enter your old app passphrase to move these records to the folder you choose.')}</p>
         <RecordForm submit={t('Continue')} onSave={async data => {
-          const envelope = readEnvelope(legacyEnvelope, 'akisync-vault');
+          const envelope = readEnvelope(legacyEnvelope, 'dentglide-vault');
           setMigration(await openRecords(envelope, await keyForEnvelope(password(data, 'passphrase'), envelope)));
           setPhase('folder');
         }}>
