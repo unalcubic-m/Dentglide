@@ -74,6 +74,14 @@ The preview seeds fictional records and stores edits in the browser. Use the gea
 
 ## Android build and verification
 
+### Download a test APK on your phone
+
+Every push to `main` builds a Dentglide debug APK after the unit tests pass. Sign in to GitHub on your phone, open [Build APK](https://github.com/unalcubic-m/Dentglide/actions/workflows/build-apk.yml), select the latest successful run, and tap the `.apk` under **Artifacts**. Open the downloaded file to install it. Each APK is available for 30 days. You can also start a build from the workflow's **Run workflow** button on `main`.
+
+These builds use the package `com.dentglide.app` and a consistent test signing certificate so later builds can update earlier ones. The older `com.akisync.offline` app may also appear as **Dentglide** on your phone. Both can stay installed. Choose a new records folder when opening the GitHub build for the first time. The legacy database has a different format identifier. Keep the old app and its records until you have verified the migration.
+
+### Build locally
+
 Use Node 22 or another supported Node version (20+), JDK 21, and Android Studio or the Android SDK with API 35. Then run the build and open Android Studio.
 
 ```sh

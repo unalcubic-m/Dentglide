@@ -1,0 +1,85 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK 35
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run android:sync
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug -PdentglideVersionCode="$((1000 + GITHUB_RUN_NUMBER))"
+
+      - name: Sign and verify APK
+        env:
+          DENTGLIDE_DEBUG_KEYSTORE_BASE64: ${{ secrets.DENTGLIDE_DEBUG_KEYSTORE_BASE64 }}
+          EXPECTED_SIGNER_SHA256: d0a7602cd3247f3892cab41395470cdeb27bc568db919c1d23287d48fb235475
+        run: |
+          set -euo pipefail
+          umask 077
+          keystore=$(mktemp "$RUNNER_TEMP/dentglide-signing.XXXXXXXX")
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "${DENTGLIDE_DEBUG_KEYSTORE_BASE64:?Signing secret is missing}" | base64 --decode > "$keystore"
+          unset DENTGLIDE_DEBUG_KEYSTORE_BASE64
+
+          apk="$RUNNER_TEMP/Dentglide-debug-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT.apk"
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$apksigner" sign --ks "$keystore" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android --v4-signing-enabled false \
+            --out "$apk" android/app/build/outputs/apk/debug/app-debug.apk
+
+          signer=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+          if [[ "$signer" != "$EXPECTED_SIGNER_SHA256" ]]; then
+            echo "::error::APK signing certificate does not match the expected Dentglide certificate."
+            exit 1
+          fi
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          package=$("$analyzer" manifest application-id "$apk")
+          version_code=$("$analyzer" manifest version-code "$apk")
+          version_name=$("$analyzer" manifest version-name "$apk")
+          expected_version=$(node -p 'require("./package.json").version')
+          if [[ "$package" != com.dentglide.app || "$version_code" != "$((1000 + GITHUB_RUN_NUMBER))" || "$version_name" != "$expected_version" ]]; then
+            echo "::error::Unexpected APK identity: $package, version $version_name ($version_code)."
+            exit 1
+          fi
+          echo "Verified $package, version $version_name ($version_code)."
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/Dentglide-debug-${{ github.run_number }}-${{ github.run_attempt }}.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
